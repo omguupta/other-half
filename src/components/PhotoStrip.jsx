@@ -24,7 +24,11 @@ import {
   getFrameRatioMeta,
   getNextFilterId,
 } from '../utils/imageProcessing';
-import { getFrameOverlayUrl } from '../utils/frameThemes';
+import {
+  DEFAULT_FRAME_HOLE,
+  detectFrameHoleRect,
+  getFrameOverlayUrl,
+} from '../utils/frameThemes';
 
 export function PhotoStrip({
   leftPhotos,
@@ -79,6 +83,24 @@ export function PhotoStrip({
   const [cellDims, setCellDims] = useState(null);
   const [showAlignGrid, setShowAlignGrid] = useState(true);
   const [showPartnerGhost, setShowPartnerGhost] = useState(false);
+  const [holeRect, setHoleRect] = useState(null);
+
+  const frameOverlayUrl = getFrameOverlayUrl(frameTheme);
+
+  useEffect(() => {
+    let active = true;
+    if (!frameOverlayUrl) {
+      setHoleRect(null);
+      return;
+    }
+    setHoleRect(DEFAULT_FRAME_HOLE);
+    detectFrameHoleRect(frameOverlayUrl).then((rect) => {
+      if (active && rect) setHoleRect(rect);
+    });
+    return () => {
+      active = false;
+    };
+  }, [frameOverlayUrl]);
 
   const attachVideoRef = useCallback(
     (el) => {
@@ -121,7 +143,6 @@ export function PhotoStrip({
   const activeLayout = layoutId || getDefaultLayoutForCount(poseCount);
   const frameMeta = getFrameRatioMeta(frameRatio);
   const collageMeta = getCollageRatioMeta(collageRatio);
-  const frameOverlayUrl = getFrameOverlayUrl(frameTheme);
   const isFixedCollage = Boolean(collageRatio && collageRatio !== 'auto' && collageMeta.cssValue);
   const isWideCollage = collageRatio === '16:9';
   const isDarkTheme = activeLayout === 'filmstrip' || activeLayout === 'contact';
@@ -229,6 +250,18 @@ export function PhotoStrip({
     songLyric,
   ]);
 
+  // Places photo/video precisely inside the frame's cutout window so borders never cover faces
+  const innerWindowStyle =
+    frameOverlayUrl && holeRect
+      ? {
+          position: 'absolute',
+          left: `${holeRect.x * 100}%`,
+          top: `${holeRect.y * 100}%`,
+          width: `${holeRect.w * 100}%`,
+          height: `${holeRect.h * 100}%`,
+        }
+      : undefined;
+
   const renderSlot = (role, index, { overrideAspectValue = null, topTag = null } = {}) => {
     const photo = role === 'left' ? leftPhotos[index] : rightPhotos[index];
     const slotFilter =
@@ -252,11 +285,13 @@ export function PhotoStrip({
         }}
         style={{ aspectRatio: aspectValue }}
         className={`group relative w-full overflow-hidden transition-all duration-300 ${
-          isLiveCameraSlot
-            ? 'bg-[#1a1817]'
-            : isDarkTheme
-              ? 'bg-[#221f1d]'
-              : 'bg-[#f1edea]'
+          frameOverlayUrl
+            ? 'bg-transparent'
+            : isLiveCameraSlot
+              ? 'bg-[#1a1817]'
+              : isDarkTheme
+                ? 'bg-[#221f1d]'
+                : 'bg-[#f1edea]'
         } ${isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
           isSelected
             ? isDarkTheme
@@ -277,36 +312,40 @@ export function PhotoStrip({
 
         {isLiveCameraSlot ? (
           <div className="relative h-full w-full">
-            <video
-              ref={attachVideoRef}
-              playsInline
-              muted
-              className={`h-full w-full object-cover transition-all duration-300 ${filterClass} ${
-                mirrorCamera ? '-scale-x-100' : ''
-              } ${cameraStatus === 'ready' ? 'opacity-100' : 'opacity-0'}`}
-            />
-
-            {cameraStatus === 'ready' && showPartnerGhost && ghostPhotoForSlot && (
-              <img
-                src={ghostPhotoForSlot}
-                alt="Partner pose guide"
-                className={`pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen transition-opacity ${filterClass}`}
+            <div
+              style={innerWindowStyle}
+              className={innerWindowStyle ? 'overflow-hidden bg-[#1a1817]' : 'relative h-full w-full'}
+            >
+              <video
+                ref={attachVideoRef}
+                playsInline
+                muted
+                className={`h-full w-full object-cover transition-all duration-300 ${filterClass} ${
+                  mirrorCamera ? '-scale-x-100' : ''
+                } ${cameraStatus === 'ready' ? 'opacity-100' : 'opacity-0'}`}
               />
-            )}
 
-            {cameraStatus === 'ready' && showAlignGrid && (
-              <div className="pointer-events-none absolute inset-0">
-                <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/25" />
-                <div className="absolute inset-x-0 top-[36%] flex items-center justify-end border-t border-dashed border-white/40 pr-1">
-                  <span className="font-mono-meta rounded bg-black/45 px-1 text-[6px] tracking-wider text-white/80 uppercase">
-                    Eyes
-                  </span>
+              {cameraStatus === 'ready' && showPartnerGhost && ghostPhotoForSlot && (
+                <img
+                  src={ghostPhotoForSlot}
+                  alt="Partner pose guide"
+                  className={`pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen transition-opacity ${filterClass}`}
+                />
+              )}
+
+              {cameraStatus === 'ready' && showAlignGrid && (
+                <div className="pointer-events-none absolute inset-0">
+                  <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/25" />
+                  <div className="absolute inset-x-0 top-[36%] flex items-center justify-end border-t border-dashed border-white/40 pr-1">
+                    <span className="font-mono-meta rounded bg-black/45 px-1 text-[6px] tracking-wider text-white/80 uppercase">
+                      Eyes
+                    </span>
+                  </div>
+                  <div className="absolute inset-x-0 top-[72%] border-t border-dashed border-white/25" />
                 </div>
-                <div className="absolute inset-x-0 top-[72%] border-t border-dashed border-white/25" />
-              </div>
-            )}
+              )}
+            </div>
 
-            {/* Aesthetic Frame Overlay directly on top of live camera */}
             {frameOverlayUrl && (
               <img
                 src={frameOverlayUrl}
@@ -395,7 +434,7 @@ export function PhotoStrip({
             )}
 
             {cameraStatus !== 'ready' && (
-              <div className="absolute inset-0 z-15 flex flex-col items-center justify-center p-2 text-center text-[#ebe6e2]">
+              <div className="absolute inset-0 z-15 flex flex-col items-center justify-center bg-[#1a1817]/80 p-2 text-center text-[#ebe6e2]">
                 {cameraStatus === 'off' ? (
                   <>
                     <VideoOff className="mb-1 h-4 w-4 text-[#9b948e]" />
@@ -439,13 +478,17 @@ export function PhotoStrip({
           </div>
         ) : photo ? (
           <>
-            <img
-              src={photo}
-              alt={`${role === 'left' ? 'Person 1' : 'Person 2'} pose ${index + 1}`}
-              className={`h-full w-full object-cover transition-all duration-500 ${filterClass}`}
-            />
+            <div
+              style={innerWindowStyle}
+              className={innerWindowStyle ? 'overflow-hidden' : 'h-full w-full'}
+            >
+              <img
+                src={photo}
+                alt={`${role === 'left' ? 'Person 1' : 'Person 2'} pose ${index + 1}`}
+                className={`h-full w-full object-cover transition-all duration-500 ${filterClass}`}
+              />
+            </div>
 
-            {/* Aesthetic Frame Overlay */}
             {frameOverlayUrl && (
               <img
                 src={frameOverlayUrl}
@@ -510,12 +553,22 @@ export function PhotoStrip({
           </>
         ) : (
           <div className="relative flex h-full w-full flex-col items-center justify-center p-1.5 text-center">
+            <div
+              style={innerWindowStyle}
+              className={
+                innerWindowStyle
+                  ? isDarkTheme
+                    ? 'bg-[#221f1d]'
+                    : 'bg-[#f1edea]'
+                  : 'hidden'
+              }
+            />
             {frameOverlayUrl && (
               <img
                 src={frameOverlayUrl}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill opacity-90"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
               />
             )}
             <span
