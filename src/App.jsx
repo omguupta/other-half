@@ -577,7 +577,7 @@ export default function App() {
 
       {/* Main Editorial Two-Column Studio */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[410px_1fr] lg:gap-14">
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[440px_1fr] lg:gap-12">
           {/* Left Column: Photobooth Strip + Per-Frame Filter Bar */}
           <div className="lg:sticky lg:top-8">
             <PhotoStrip
@@ -656,6 +656,8 @@ export default function App() {
               activeRole={activeRole}
               activeSlot={activeSlot}
               poseCount={poseCount}
+              layoutId={layoutId}
+              aspectRatio={aspectRatio}
               myPhotos={myPhotos}
               partnerPhotos={partnerPhotos}
               myFilters={myFilters}
