@@ -9,6 +9,7 @@ import {
   MessageSquareQuote,
   Palette,
   Sparkles,
+  Type,
 } from 'lucide-react';
 import {
   COLLAGE_RATIOS,
@@ -50,6 +51,10 @@ export function EditorialDetails({
   onChangeFrameRatio,
   collageRatio,
   onChangeCollageRatio,
+  showTitle,
+  onChangeShowTitle,
+  stripTitle,
+  onChangeStripTitle,
   captionMode,
   onChangeCaptionMode,
   leftNote,
@@ -92,7 +97,7 @@ export function EditorialDetails({
         </div>
       </div>
 
-      {/* Studio Controls: Pose Count, Layout, Individual Photo Ratio & Overall Collage Ratio */}
+      {/* Studio Controls: Pose Count, Layout, Individual Photo Ratio, Overall Collage Ratio & Title */}
       <div className="mt-5 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
@@ -223,6 +228,55 @@ export function EditorialDetails({
               );
             })}
           </div>
+        </div>
+
+        {/* 3) Collage Title Toggle & Custom Text */}
+        <div className="mt-3.5 border-t border-[#171514]/10 pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
+              <Type className="h-3 w-3" />
+              Collage Heading
+            </span>
+
+            <div className="inline-flex rounded-full border border-[#171514]/15 bg-[#f5f2f0] p-0.5">
+              <button
+                type="button"
+                disabled={!isPerson1}
+                onClick={() => onChangeShowTitle(true)}
+                className={`font-mono-meta rounded-full px-2.5 py-0.5 text-[9px] tracking-[0.12em] uppercase transition ${
+                  showTitle
+                    ? 'bg-[#171514] text-[#f5f2f0]'
+                    : 'text-[#6c6560] hover:text-[#171514]'
+                } disabled:cursor-default`}
+              >
+                Show Title
+              </button>
+              <button
+                type="button"
+                disabled={!isPerson1}
+                onClick={() => onChangeShowTitle(false)}
+                className={`font-mono-meta rounded-full px-2.5 py-0.5 text-[9px] tracking-[0.12em] uppercase transition ${
+                  !showTitle
+                    ? 'bg-[#171514] text-[#f5f2f0]'
+                    : 'text-[#6c6560] hover:text-[#171514]'
+                } disabled:cursor-default`}
+              >
+                Hide Title
+              </button>
+            </div>
+          </div>
+
+          {showTitle && (
+            <input
+              type="text"
+              disabled={!isPerson1}
+              value={stripTitle}
+              onChange={(e) => onChangeStripTitle(e.target.value)}
+              placeholder="CUSTOM COLLAGE TITLE..."
+              maxLength={28}
+              className="font-editorial mt-2 w-full border-b border-[#171514]/20 bg-transparent pb-1 text-lg tracking-[0.12em] text-[#171514] placeholder:text-[#b2aba5] focus:border-[#171514] focus:outline-none disabled:opacity-75"
+            />
+          )}
         </div>
       </div>
 
