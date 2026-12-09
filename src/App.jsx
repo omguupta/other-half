@@ -5,7 +5,11 @@ import { EditorialDetails } from './components/EditorialDetails';
 import { CaptureBooth } from './components/CaptureBooth';
 import { PartnerSyncPanel } from './components/PartnerSyncPanel';
 import { JoinCodeModal } from './components/JoinCodeModal';
-import { exportStripPng, processUploadedImage } from './utils/imageProcessing';
+import {
+  exportStripPng,
+  getDefaultLayoutForCount,
+  processUploadedImage,
+} from './utils/imageProcessing';
 import {
   buildShareableUrl,
   generateSessionCode,
@@ -30,6 +34,12 @@ export default function App() {
   });
   const [leftPhotos, setLeftPhotos] = useState([null, null, null, null]);
   const [rightPhotos, setRightPhotos] = useState([null, null, null, null]);
+  const [leftFilters, setLeftFilters] = useState(['bw', 'bw', 'bw', 'bw']);
+  const [rightFilters, setRightFilters] = useState(['bw', 'bw', 'bw', 'bw']);
+  const [globalFilter, setGlobalFilter] = useState('bw');
+  const [poseCount, setPoseCount] = useState(4);
+  const [layoutId, setLayoutId] = useState('strip4x2');
+
   const [activeRole, setActiveRole] = useState('left');
   const [activeSlot, setActiveSlot] = useState(0);
 
@@ -39,7 +49,6 @@ export default function App() {
   const [songLyric, setSongLyric] = useState(
     'Nothing in the world belongs to me, but my love mine, all mine'
   );
-  const [filterMode, setFilterMode] = useState('bw');
   const [dateLabel, setDateLabel] = useState(() => getTodayLabel());
 
   const [flashId, setFlashId] = useState(0);
@@ -48,7 +57,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [hydrated, setHydrated] = useState(false);
   const [hasUnsavedActivity, setHasUnsavedActivity] = useState(false);
-  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [syncStatus, setSyncStatus] = useState('idle');
   const [syncError, setSyncError] = useState('');
 
   const activeRoleRef = useRef(activeRole);
@@ -65,21 +74,29 @@ export default function App() {
     (session, label) => {
       const nextLeft = session.leftPhotos || [null, null, null, null];
       const nextRight = session.rightPhotos || [null, null, null, null];
+      const nextCount = Math.max(1, Math.min(4, Number(session.poseCount) || 4));
       setSessionCode(session.code || generateSessionCode());
       setLeftPhotos(nextLeft);
       setRightPhotos(nextRight);
+      setPoseCount(nextCount);
+      setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
+      setGlobalFilter(session.globalFilter || 'bw');
+      setLeftFilters(session.leftFilters || ['bw', 'bw', 'bw', 'bw']);
+      setRightFilters(session.rightFilters || ['bw', 'bw', 'bw', 'bw']);
+
       if (session.city1 !== undefined) setCity1(session.city1);
       if (session.city2 !== undefined) setCity2(session.city2);
       if (session.songTitle !== undefined) setSongTitle(session.songTitle);
       if (session.songLyric !== undefined) setSongLyric(session.songLyric);
-      if (session.filterMode) setFilterMode(session.filterMode);
       if (session.dateLabel) setDateLabel(session.dateLabel);
 
-      const leftFilled = nextLeft.filter(Boolean).length;
-      const rightFilled = nextRight.filter(Boolean).length;
-      if (leftFilled > 0 && rightFilled < 4) {
+      const sliceLeft = nextLeft.slice(0, nextCount);
+      const sliceRight = nextRight.slice(0, nextCount);
+      const leftFilled = sliceLeft.filter(Boolean).length;
+      const rightFilled = sliceRight.filter(Boolean).length;
+      if (leftFilled > 0 && rightFilled < nextCount) {
         setActiveRole('right');
-        const firstEmptyRight = nextRight.findIndex((p) => !p);
+        const firstEmptyRight = sliceRight.findIndex((p) => !p);
         setActiveSlot(firstEmptyRight >= 0 ? firstEmptyRight : 0);
       } else {
         setActiveRole('left');
@@ -131,11 +148,17 @@ export default function App() {
 
     const unsubscribe = subscribeToSession(sessionCode, (remote) => {
       if (!remote) return;
-      // Merge the partner's column cleanly without overwriting our own active column
       if (activeRoleRef.current === 'left') {
         setRightPhotos(remote.rightPhotos);
+        if (remote.rightFilters) setRightFilters(remote.rightFilters);
       } else {
         setLeftPhotos(remote.leftPhotos);
+        if (remote.leftFilters) setLeftFilters(remote.leftFilters);
+        if (remote.poseCount) {
+          setPoseCount(remote.poseCount);
+          setActiveSlot((prev) => (prev >= remote.poseCount ? 0 : prev));
+        }
+        if (remote.layoutId) setLayoutId(remote.layoutId);
       }
     });
 
@@ -149,22 +172,22 @@ export default function App() {
       const { error } = await saveSessionToSupabase(sessionCode, {
         leftPhotos,
         rightPhotos,
+        leftFilters,
+        rightFilters,
+        globalFilter,
+        poseCount,
+        layoutId,
         city1,
         city2,
         songTitle,
         songLyric,
-        filterMode,
         dateLabel,
         ...overrides,
       });
 
       if (error) {
         setSyncStatus('error');
-        setSyncError(
-          error.message?.includes('sessions')
-            ? 'Supabase table "sessions" not found yet — run supabase-schema.sql in Supabase SQL Editor.'
-            : `Sync failed: ${error.message}`
-        );
+        setSyncError(`Sync failed: ${error.message}`);
         return false;
       }
 
@@ -172,7 +195,21 @@ export default function App() {
       setSyncError('');
       return true;
     },
-    [sessionCode, leftPhotos, rightPhotos, city1, city2, songTitle, songLyric, filterMode, dateLabel]
+    [
+      sessionCode,
+      leftPhotos,
+      rightPhotos,
+      leftFilters,
+      rightFilters,
+      globalFilter,
+      poseCount,
+      layoutId,
+      city1,
+      city2,
+      songTitle,
+      songLyric,
+      dateLabel,
+    ]
   );
 
   // Debounced auto-save to Supabase once user starts creating/editing
@@ -190,17 +227,22 @@ export default function App() {
     persistSessionNow,
     leftPhotos,
     rightPhotos,
+    leftFilters,
+    rightFilters,
+    globalFilter,
+    poseCount,
+    layoutId,
     city1,
     city2,
     songTitle,
     songLyric,
-    filterMode,
   ]);
 
   const markDirty = () => setHasUnsavedActivity(true);
 
   const myPhotos = activeRole === 'left' ? leftPhotos : rightPhotos;
   const partnerPhotos = activeRole === 'left' ? rightPhotos : leftPhotos;
+  const myFilters = activeRole === 'left' ? leftFilters : rightFilters;
 
   const setPhotoAtSlot = (role, index, dataUrl) => {
     markDirty();
@@ -218,7 +260,10 @@ export default function App() {
 
   const handleCaptureFrame = (slotIndex, dataUrl) => {
     setPhotoAtSlot(activeRole, slotIndex, dataUrl);
-    const current = activeRole === 'left' ? [...leftPhotos] : [...rightPhotos];
+    const current = (activeRole === 'left' ? [...leftPhotos] : [...rightPhotos]).slice(
+      0,
+      poseCount
+    );
     current[slotIndex] = dataUrl;
     const nextEmpty = current.findIndex((p) => !p);
     if (nextEmpty !== -1) {
@@ -246,14 +291,14 @@ export default function App() {
       setter((prev) => {
         const next = [...prev];
         let pIdx = 0;
-        for (let offset = 0; offset < 4 && pIdx < processed.length; offset++) {
-          const slot = (activeSlot + offset) % 4;
+        for (let offset = 0; offset < poseCount && pIdx < processed.length; offset++) {
+          const slot = (activeSlot + offset) % poseCount;
           if (!next[slot]) {
             next[slot] = processed[pIdx++];
           }
         }
-        for (let offset = 0; offset < 4 && pIdx < processed.length; offset++) {
-          const slot = (activeSlot + offset) % 4;
+        for (let offset = 0; offset < poseCount && pIdx < processed.length; offset++) {
+          const slot = (activeSlot + offset) % poseCount;
           next[slot] = processed[pIdx++];
         }
         return next;
@@ -271,9 +316,42 @@ export default function App() {
 
   const handleSwitchRole = (nextRole) => {
     setActiveRole(nextRole);
-    const col = nextRole === 'left' ? leftPhotos : rightPhotos;
+    const col = (nextRole === 'left' ? leftPhotos : rightPhotos).slice(0, poseCount);
     const firstEmpty = col.findIndex((p) => !p);
     setActiveSlot(firstEmpty >= 0 ? firstEmpty : 0);
+  };
+
+  const handleChangePoseCount = (nextCount) => {
+    markDirty();
+    setPoseCount(nextCount);
+    setLayoutId(getDefaultLayoutForCount(nextCount));
+    setActiveSlot((prev) => (prev >= nextCount ? 0 : prev));
+  };
+
+  const handleChangeLayoutId = (nextLayout) => {
+    markDirty();
+    setLayoutId(nextLayout);
+  };
+
+  const handleApplyGlobalFilter = (nextFilter) => {
+    markDirty();
+    setGlobalFilter(nextFilter);
+    setLeftFilters([nextFilter, nextFilter, nextFilter, nextFilter]);
+    setRightFilters([nextFilter, nextFilter, nextFilter, nextFilter]);
+  };
+
+  const handleChangeSlotFilter = (role, index, nextFilter) => {
+    markDirty();
+    const updater = (prev) => {
+      const next = [...prev];
+      next[index] = nextFilter;
+      return next;
+    };
+    if (role === 'left') {
+      setLeftFilters(updater);
+    } else {
+      setRightFilters(updater);
+    }
   };
 
   const handleCopyShareLink = async () => {
@@ -324,6 +402,11 @@ export default function App() {
     setSessionCode(freshCode);
     setLeftPhotos([null, null, null, null]);
     setRightPhotos([null, null, null, null]);
+    setLeftFilters(['bw', 'bw', 'bw', 'bw']);
+    setRightFilters(['bw', 'bw', 'bw', 'bw']);
+    setGlobalFilter('bw');
+    setPoseCount(4);
+    setLayoutId('strip4x2');
     setActiveRole('left');
     setActiveSlot(0);
     setDateLabel(getTodayLabel());
@@ -340,12 +423,16 @@ export default function App() {
       const pngUrl = await exportStripPng({
         leftPhotos,
         rightPhotos,
+        leftFilters,
+        rightFilters,
+        globalFilter,
+        poseCount,
+        layoutId,
         city1,
         city2,
         songTitle,
         songLyric,
         dateLabel,
-        filterMode,
       });
       const link = document.createElement('a');
       const slug1 = (city1 || 'city1').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -355,7 +442,7 @@ export default function App() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast('High-resolution 4×2 PNG downloaded.');
+      showToast(`High-resolution ${poseCount}×2 PNG downloaded.`);
     } catch {
       showToast('Could not export PNG. Please try again.');
     } finally {
@@ -363,8 +450,8 @@ export default function App() {
     }
   };
 
-  const leftCount = leftPhotos.filter(Boolean).length;
-  const rightCount = rightPhotos.filter(Boolean).length;
+  const leftCount = leftPhotos.slice(0, poseCount).filter(Boolean).length;
+  const rightCount = rightPhotos.slice(0, poseCount).filter(Boolean).length;
 
   return (
     <div className="relative min-h-screen bg-[#f5f2f0] text-[#171514]">
@@ -450,17 +537,22 @@ export default function App() {
       {/* Main Editorial Two-Column Studio */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[410px_1fr] lg:gap-14">
-          {/* Left Column: 4x2 White-Bordered Photobooth Strip */}
+          {/* Left Column: Photobooth Strip + Per-Frame Filter Bar */}
           <div className="lg:sticky lg:top-8">
             <PhotoStrip
               leftPhotos={leftPhotos}
               rightPhotos={rightPhotos}
+              leftFilters={leftFilters}
+              rightFilters={rightFilters}
+              globalFilter={globalFilter}
+              onChangeSlotFilter={handleChangeSlotFilter}
+              poseCount={poseCount}
+              layoutId={layoutId}
               activeRole={activeRole}
               activeSlot={activeSlot}
               onSelectSlot={setActiveSlot}
               onUploadSingleSlot={handleUploadSingleSlot}
               onRetakeSlot={handleRetakeSlot}
-              filterMode={filterMode}
               city1={city1}
               city2={city2}
               songTitle={songTitle}
@@ -469,9 +561,14 @@ export default function App() {
             />
           </div>
 
-          {/* Right Column: Editable Song & Cities + Booth Camera + Partner Sync & Export */}
+          {/* Right Column: Layouts, Filters, Song & Cities + Booth Camera + Partner Sync */}
           <div className="min-w-0">
             <EditorialDetails
+              activeRole={activeRole}
+              poseCount={poseCount}
+              onChangePoseCount={handleChangePoseCount}
+              layoutId={layoutId}
+              onChangeLayoutId={handleChangeLayoutId}
               city1={city1}
               city2={city2}
               onChangeCity1={(val) => {
@@ -492,28 +589,28 @@ export default function App() {
                 markDirty();
                 setSongLyric(val);
               }}
-              filterMode={filterMode}
-              onChangeFilterMode={(val) => {
-                markDirty();
-                setFilterMode(val);
-              }}
+              globalFilter={globalFilter}
+              onApplyGlobalFilter={handleApplyGlobalFilter}
             />
 
             <CaptureBooth
               activeRole={activeRole}
               activeSlot={activeSlot}
+              poseCount={poseCount}
               myPhotos={myPhotos}
               partnerPhotos={partnerPhotos}
+              myFilters={myFilters}
+              globalFilter={globalFilter}
               onSelectSlot={setActiveSlot}
               onCaptureFrame={handleCaptureFrame}
               onUploadMultiple={handleUploadMultiple}
-              filterMode={filterMode}
               triggerFlash={() => setFlashId((n) => n + 1)}
             />
 
             <PartnerSyncPanel
               sessionCode={sessionCode}
               activeRole={activeRole}
+              poseCount={poseCount}
               leftCount={leftCount}
               rightCount={rightCount}
               syncStatus={syncStatus}
