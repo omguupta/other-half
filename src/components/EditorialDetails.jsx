@@ -1,6 +1,15 @@
 import React from 'react';
-import { ArrowLeftRight, Disc3, Layers, MapPin, Palette, Sparkles } from 'lucide-react';
-import { FILM_FILTERS, LAYOUTS_BY_COUNT } from '../utils/imageProcessing';
+import {
+  ArrowLeftRight,
+  Disc3,
+  Layers,
+  MapPin,
+  Maximize2,
+  MessageSquareQuote,
+  Palette,
+  Sparkles,
+} from 'lucide-react';
+import { ASPECT_RATIOS, FILM_FILTERS, LAYOUTS_BY_COUNT } from '../utils/imageProcessing';
 
 const LYRIC_PROMPTS = [
   {
@@ -31,6 +40,14 @@ export function EditorialDetails({
   onChangePoseCount,
   layoutId,
   onChangeLayoutId,
+  aspectRatio,
+  onChangeAspectRatio,
+  captionMode,
+  onChangeCaptionMode,
+  leftNote,
+  rightNote,
+  onChangeLeftNote,
+  onChangeRightNote,
   city1,
   city2,
   onChangeCity1,
@@ -58,7 +75,8 @@ export function EditorialDetails({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="font-mono-meta text-[10px] tracking-[0.26em] text-[#7c756f] uppercase">
-            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · 1 SONG · 2 CITIES
+            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} ·{' '}
+            {captionMode === 'dual' ? '2 NOTES' : '1 SONG'} · 2 CITIES
           </p>
           <h1 className="font-editorial mt-1.5 text-3xl leading-[1.05] font-normal tracking-tight text-[#171514] sm:text-4xl">
             Two halves, one frame.
@@ -66,7 +84,7 @@ export function EditorialDetails({
         </div>
       </div>
 
-      {/* Studio Controls: Pose Count (1-1 to 4-4) & Layout Switcher (Person 1 Controls) */}
+      {/* Studio Controls: Pose Count (1-1 to 4-4) & Layout Switcher */}
       <div className="mt-5 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
@@ -130,9 +148,43 @@ export function EditorialDetails({
             );
           })}
         </div>
+
+        {/* Overall Pic Dimensions / Aspect Ratio Selector */}
+        <div className="mt-3.5 border-t border-[#171514]/10 pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
+              <Maximize2 className="h-3 w-3" />
+              Overall Pic Dimensions
+            </span>
+            <span className="font-mono-meta text-[9px] tracking-[0.12em] text-[#8b847e] uppercase">
+              {ASPECT_RATIOS.find((r) => r.id === aspectRatio)?.desc || 'Classic'}
+            </span>
+          </div>
+
+          <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            {ASPECT_RATIOS.map((ratio) => {
+              const active = aspectRatio === ratio.id;
+              return (
+                <button
+                  key={ratio.id}
+                  type="button"
+                  disabled={!isPerson1}
+                  onClick={() => onChangeAspectRatio(ratio.id)}
+                  className={`font-mono-meta rounded-lg px-2 py-1.5 text-center text-[10px] tracking-[0.12em] uppercase transition ${
+                    active
+                      ? 'bg-[#171514] text-[#f5f2f0]'
+                      : 'border border-[#171514]/12 bg-white/80 text-[#5c5651] hover:border-[#171514]/40 hover:text-[#171514]'
+                  } disabled:cursor-default disabled:opacity-75`}
+                >
+                  {ratio.id === 'auto' ? 'Auto' : ratio.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
-      {/* 6 Film Filters (Global Strip Filter + Per-Frame Info) */}
+      {/* 6 Film Filters */}
       <div className="mt-4 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
@@ -202,40 +254,139 @@ export function EditorialDetails({
         </label>
       </div>
 
-      {/* Editable Song Title & Lyrics */}
+      {/* Caption Mode: 1 Shared Song/Lyric OR 2 Separate His & Hers Notes */}
       <div className="mt-5 rounded-xl border border-[#171514]/10 bg-white/60 p-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
-            <Disc3 className="h-3 w-3" />
-            Our Song &amp; Lyric
+            {captionMode === 'dual' ? (
+              <MessageSquareQuote className="h-3 w-3" />
+            ) : (
+              <Disc3 className="h-3 w-3" />
+            )}
+            {captionMode === 'dual' ? 'His & Hers Notes' : 'Our Song & Lyric'}
           </span>
-          <button
-            type="button"
-            onClick={cycleLyric}
-            className="font-mono-meta inline-flex items-center gap-1 text-[9px] tracking-[0.16em] text-[#6d6660] uppercase transition hover:text-[#171514]"
-          >
-            <Sparkles className="h-2.5 w-2.5" />
-            Inspire me
-          </button>
+
+          {/* Mode Switcher (Person 1 Controls) */}
+          <div className="inline-flex rounded-full border border-[#171514]/15 bg-[#f5f2f0] p-0.5">
+            <button
+              type="button"
+              disabled={!isPerson1}
+              onClick={() => onChangeCaptionMode('single')}
+              className={`font-mono-meta rounded-full px-2.5 py-1 text-[9px] tracking-[0.12em] uppercase transition ${
+                captionMode === 'single'
+                  ? 'bg-[#171514] text-[#f5f2f0]'
+                  : 'text-[#6c6560] hover:text-[#171514]'
+              } disabled:cursor-default`}
+            >
+              1 Shared Lyric
+            </button>
+            <button
+              type="button"
+              disabled={!isPerson1}
+              onClick={() => onChangeCaptionMode('dual')}
+              className={`font-mono-meta rounded-full px-2.5 py-1 text-[9px] tracking-[0.12em] uppercase transition ${
+                captionMode === 'dual'
+                  ? 'bg-[#171514] text-[#f5f2f0]'
+                  : 'text-[#6c6560] hover:text-[#171514]'
+              } disabled:cursor-default`}
+            >
+              2 Separate Notes
+            </button>
+          </div>
         </div>
 
-        <textarea
-          rows={2}
-          value={songLyric}
-          onChange={(e) => onChangeSongLyric(e.target.value)}
-          placeholder="Write a lyric that reminds you of them..."
-          maxLength={140}
-          className="font-editorial mt-2 w-full resize-none bg-transparent text-xl leading-snug text-[#171514] italic placeholder:text-[#b2aba5] focus:outline-none"
-        />
+        {captionMode === 'dual' ? (
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Person 1 Left Note */}
+            <div
+              className={`rounded-lg border p-3 transition ${
+                activeRole === 'left'
+                  ? 'border-[#171514]/35 bg-white'
+                  : 'border-[#171514]/10 bg-white/50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono-meta text-[9px] tracking-[0.16em] text-[#7c756f] uppercase">
+                  Person 1 ({city1 || 'Left'})
+                </span>
+                {activeRole === 'left' && (
+                  <span className="font-mono-meta text-[8px] tracking-wider text-[#171514] uppercase">
+                    Your Note
+                  </span>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                value={leftNote}
+                disabled={activeRole !== 'left'}
+                onChange={(e) => onChangeLeftNote(e.target.value)}
+                placeholder="Write what goes under your photos..."
+                maxLength={90}
+                className="font-editorial mt-1.5 w-full resize-none bg-transparent text-lg leading-snug text-[#171514] italic placeholder:text-[#b2aba5] focus:outline-none disabled:opacity-80"
+              />
+            </div>
 
-        <input
-          type="text"
-          value={songTitle}
-          onChange={(e) => onChangeSongTitle(e.target.value)}
-          placeholder="ARTIST — SONG TITLE"
-          maxLength={60}
-          className="font-mono-meta mt-1 w-full border-t border-[#171514]/10 bg-transparent pt-2 text-[11px] tracking-[0.14em] text-[#59534e] uppercase placeholder:text-[#b2aba5] focus:outline-none"
-        />
+            {/* Person 2 Right Note */}
+            <div
+              className={`rounded-lg border p-3 transition ${
+                activeRole === 'right'
+                  ? 'border-[#171514]/35 bg-white'
+                  : 'border-[#171514]/10 bg-white/50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono-meta text-[9px] tracking-[0.16em] text-[#7c756f] uppercase">
+                  Partner 2 ({city2 || 'Right'})
+                </span>
+                {activeRole === 'right' && (
+                  <span className="font-mono-meta text-[8px] tracking-wider text-[#171514] uppercase">
+                    Your Note
+                  </span>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                value={rightNote}
+                disabled={activeRole !== 'right'}
+                onChange={(e) => onChangeRightNote(e.target.value)}
+                placeholder="Partner writes under their photos..."
+                maxLength={90}
+                className="font-editorial mt-1.5 w-full resize-none bg-transparent text-lg leading-snug text-[#171514] italic placeholder:text-[#b2aba5] focus:outline-none disabled:opacity-80"
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={cycleLyric}
+                className="font-mono-meta inline-flex items-center gap-1 text-[9px] tracking-[0.16em] text-[#6d6660] uppercase transition hover:text-[#171514]"
+              >
+                <Sparkles className="h-2.5 w-2.5" />
+                Inspire me
+              </button>
+            </div>
+
+            <textarea
+              rows={2}
+              value={songLyric}
+              onChange={(e) => onChangeSongLyric(e.target.value)}
+              placeholder="Write a lyric that reminds you of them..."
+              maxLength={140}
+              className="font-editorial mt-1 w-full resize-none bg-transparent text-xl leading-snug text-[#171514] italic placeholder:text-[#b2aba5] focus:outline-none"
+            />
+
+            <input
+              type="text"
+              value={songTitle}
+              onChange={(e) => onChangeSongTitle(e.target.value)}
+              placeholder="ARTIST — SONG TITLE"
+              maxLength={60}
+              className="font-mono-meta mt-1 w-full border-t border-[#171514]/10 bg-transparent pt-2 text-[11px] tracking-[0.14em] text-[#59534e] uppercase placeholder:text-[#b2aba5] focus:outline-none"
+            />
+          </>
+        )}
       </div>
     </section>
   );
