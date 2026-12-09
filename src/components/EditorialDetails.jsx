@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowLeftRight,
+  Crop,
   Disc3,
   Layers,
   MapPin,
@@ -9,7 +10,12 @@ import {
   Palette,
   Sparkles,
 } from 'lucide-react';
-import { ASPECT_RATIOS, FILM_FILTERS, LAYOUTS_BY_COUNT } from '../utils/imageProcessing';
+import {
+  COLLAGE_RATIOS,
+  FILM_FILTERS,
+  FRAME_RATIOS,
+  LAYOUTS_BY_COUNT,
+} from '../utils/imageProcessing';
 
 const LYRIC_PROMPTS = [
   {
@@ -40,8 +46,10 @@ export function EditorialDetails({
   onChangePoseCount,
   layoutId,
   onChangeLayoutId,
-  aspectRatio,
-  onChangeAspectRatio,
+  frameRatio,
+  onChangeFrameRatio,
+  collageRatio,
+  onChangeCollageRatio,
   captionMode,
   onChangeCaptionMode,
   leftNote,
@@ -84,7 +92,7 @@ export function EditorialDetails({
         </div>
       </div>
 
-      {/* Studio Controls: Pose Count (1-1 to 4-4) & Layout Switcher */}
+      {/* Studio Controls: Pose Count, Layout, Individual Photo Ratio & Overall Collage Ratio */}
       <div className="mt-5 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
@@ -149,34 +157,68 @@ export function EditorialDetails({
           })}
         </div>
 
-        {/* Overall Pic Dimensions / Aspect Ratio Selector */}
+        {/* 1) Individual Photo Frame Dimensions */}
         <div className="mt-3.5 border-t border-[#171514]/10 pt-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
-              <Maximize2 className="h-3 w-3" />
-              Overall Pic Dimensions
+              <Crop className="h-3 w-3" />
+              Single Photo Ratio (Each Frame)
             </span>
             <span className="font-mono-meta text-[9px] tracking-[0.12em] text-[#8b847e] uppercase">
-              {ASPECT_RATIOS.find((r) => r.id === aspectRatio)?.desc || 'Classic'}
+              {FRAME_RATIOS.find((r) => r.id === frameRatio)?.desc || 'Portrait'}
             </span>
           </div>
 
-          <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {ASPECT_RATIOS.map((ratio) => {
-              const active = aspectRatio === ratio.id;
+          <div className="mt-2 grid grid-cols-5 gap-1.5">
+            {FRAME_RATIOS.map((ratio) => {
+              const active = frameRatio === ratio.id;
               return (
                 <button
                   key={ratio.id}
                   type="button"
                   disabled={!isPerson1}
-                  onClick={() => onChangeAspectRatio(ratio.id)}
+                  onClick={() => onChangeFrameRatio(ratio.id)}
                   className={`font-mono-meta rounded-lg px-2 py-1.5 text-center text-[10px] tracking-[0.12em] uppercase transition ${
                     active
                       ? 'bg-[#171514] text-[#f5f2f0]'
                       : 'border border-[#171514]/12 bg-white/80 text-[#5c5651] hover:border-[#171514]/40 hover:text-[#171514]'
                   } disabled:cursor-default disabled:opacity-75`}
                 >
-                  {ratio.id === 'auto' ? 'Auto' : ratio.label}
+                  {ratio.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 2) Overall Collage Dimensions */}
+        <div className="mt-3.5 border-t border-[#171514]/10 pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
+              <Maximize2 className="h-3 w-3" />
+              Overall Collage Dimensions
+            </span>
+            <span className="font-mono-meta text-[9px] tracking-[0.12em] text-[#8b847e] uppercase">
+              {COLLAGE_RATIOS.find((r) => r.id === collageRatio)?.desc || 'Fit Strip'}
+            </span>
+          </div>
+
+          <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            {COLLAGE_RATIOS.map((ratio) => {
+              const active = collageRatio === ratio.id;
+              return (
+                <button
+                  key={ratio.id}
+                  type="button"
+                  disabled={!isPerson1}
+                  onClick={() => onChangeCollageRatio(ratio.id)}
+                  className={`font-mono-meta rounded-lg px-2 py-1.5 text-center text-[10px] tracking-[0.12em] uppercase transition ${
+                    active
+                      ? 'bg-[#171514] text-[#f5f2f0]'
+                      : 'border border-[#171514]/12 bg-white/80 text-[#5c5651] hover:border-[#171514]/40 hover:text-[#171514]'
+                  } disabled:cursor-default disabled:opacity-75`}
+                >
+                  {ratio.label}
                 </button>
               );
             })}
@@ -266,7 +308,6 @@ export function EditorialDetails({
             {captionMode === 'dual' ? 'His & Hers Notes' : 'Our Song & Lyric'}
           </span>
 
-          {/* Mode Switcher (Person 1 Controls) */}
           <div className="inline-flex rounded-full border border-[#171514]/15 bg-[#f5f2f0] p-0.5">
             <button
               type="button"
@@ -297,7 +338,6 @@ export function EditorialDetails({
 
         {captionMode === 'dual' ? (
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {/* Person 1 Left Note */}
             <div
               className={`rounded-lg border p-3 transition ${
                 activeRole === 'left'
@@ -326,7 +366,6 @@ export function EditorialDetails({
               />
             </div>
 
-            {/* Person 2 Right Note */}
             <div
               className={`rounded-lg border p-3 transition ${
                 activeRole === 'right'
