@@ -35,6 +35,10 @@ function parseStudioMeta(rawFilterMode) {
     rightFilters: ['bw', 'bw', 'bw', 'bw'],
     poseCount: 4,
     layoutId: 'strip4x2',
+    aspectRatio: 'auto',
+    captionMode: 'single',
+    leftNote: 'Thinking of you from miles away',
+    rightNote: 'Counting days until we meet',
   };
 
   if (!rawFilterMode || typeof rawFilterMode !== 'string') {
@@ -52,19 +56,21 @@ function parseStudioMeta(rawFilterMode) {
         rightFilters: Array.isArray(parsed.rightFilters) ? parsed.rightFilters : [g, g, g, g],
         poseCount: count,
         layoutId: parsed.layoutId || getDefaultLayoutForCount(count),
+        aspectRatio: parsed.aspectRatio || 'auto',
+        captionMode: parsed.captionMode === 'dual' ? 'dual' : 'single',
+        leftNote: parsed.leftNote ?? fallback.leftNote,
+        rightNote: parsed.rightNote ?? fallback.rightNote,
       };
     } catch {
       return fallback;
     }
   }
 
-  // Legacy plain string ('bw' | 'color')
   return {
+    ...fallback,
     globalFilter: rawFilterMode,
     leftFilters: [rawFilterMode, rawFilterMode, rawFilterMode, rawFilterMode],
     rightFilters: [rawFilterMode, rawFilterMode, rawFilterMode, rawFilterMode],
-    poseCount: 4,
-    layoutId: 'strip4x2',
   };
 }
 
@@ -85,6 +91,10 @@ function mapRowToSession(row) {
     rightFilters: meta.rightFilters,
     poseCount: meta.poseCount,
     layoutId: meta.layoutId,
+    aspectRatio: meta.aspectRatio,
+    captionMode: meta.captionMode,
+    leftNote: meta.leftNote,
+    rightNote: meta.rightNote,
     dateLabel: row.date_label ?? '',
     updatedAt: row.updated_at,
   };
@@ -116,12 +126,16 @@ export async function saveSessionToSupabase(code, sessionState) {
   ]);
 
   const packedMeta = JSON.stringify({
-    v: 2,
+    v: 3,
     globalFilter: sessionState.globalFilter ?? 'bw',
     leftFilters: sessionState.leftFilters ?? ['bw', 'bw', 'bw', 'bw'],
     rightFilters: sessionState.rightFilters ?? ['bw', 'bw', 'bw', 'bw'],
     poseCount: sessionState.poseCount ?? 4,
     layoutId: sessionState.layoutId ?? 'strip4x2',
+    aspectRatio: sessionState.aspectRatio ?? 'auto',
+    captionMode: sessionState.captionMode ?? 'single',
+    leftNote: sessionState.leftNote ?? '',
+    rightNote: sessionState.rightNote ?? '',
   });
 
   const payload = {
