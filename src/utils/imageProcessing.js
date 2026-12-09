@@ -1,4 +1,4 @@
-// Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, and high-res PNG export
+]// Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, and high-res PNG export
 
 const FRAME_W = 960;
 const FRAME_H = 1280; // High-res sensor frame for non-destructive ratio switching
@@ -13,20 +13,20 @@ export const FILM_FILTERS = [
 ];
 
 export const FRAME_RATIOS = [
-  { id: '4:5', label: '4:5', desc: 'Portrait', cssAspect: 'aspect-[4/5]', ratio: 4 / 5 },
-  { id: '1:1', label: '1:1', desc: 'Square', cssAspect: 'aspect-square', ratio: 1 },
-  { id: '3:4', label: '3:4', desc: 'Classic', cssAspect: 'aspect-[3/4]', ratio: 3 / 4 },
-  { id: '9:16', label: '9:16', desc: 'Tall', cssAspect: 'aspect-[9/16]', ratio: 9 / 16 },
-  { id: '16:9', label: '16:9', desc: 'Wide', cssAspect: 'aspect-video', ratio: 16 / 9 },
+  { id: '4:5', label: '4:5', desc: 'Portrait', cssAspect: 'aspect-[4/5]', cssValue: '4 / 5', ratio: 4 / 5 },
+  { id: '1:1', label: '1:1', desc: 'Square', cssAspect: 'aspect-square', cssValue: '1 / 1', ratio: 1 },
+  { id: '3:4', label: '3:4', desc: 'Classic', cssAspect: 'aspect-[3/4]', cssValue: '3 / 4', ratio: 3 / 4 },
+  { id: '9:16', label: '9:16', desc: 'Tall', cssAspect: 'aspect-[9/16]', cssValue: '9 / 16', ratio: 9 / 16 },
+  { id: '16:9', label: '16:9', desc: 'Wide', cssAspect: 'aspect-video', cssValue: '16 / 9', ratio: 16 / 9 },
 ];
 
 export const COLLAGE_RATIOS = [
-  { id: 'auto', label: 'Auto', desc: 'Fit Strip', cssAspect: '' },
-  { id: '9:16', label: '9:16', desc: 'Story / Reel', cssAspect: 'aspect-[9/16]' },
-  { id: '4:5', label: '4:5', desc: 'IG Post', cssAspect: 'aspect-[4/5]' },
-  { id: '1:1', label: '1:1', desc: 'Square', cssAspect: 'aspect-square' },
-  { id: '2:3', label: '2:3', desc: 'Print 4×6', cssAspect: 'aspect-[2/3]' },
-  { id: '16:9', label: '16:9', desc: 'Landscape', cssAspect: 'aspect-video' },
+  { id: 'auto', label: 'Auto', desc: 'Fit Strip', cssAspect: '', cssValue: '', ratio: null },
+  { id: '9:16', label: '9:16', desc: 'Story / Reel', cssAspect: 'aspect-[9/16]', cssValue: '9 / 16', ratio: 9 / 16 },
+  { id: '4:5', label: '4:5', desc: 'IG Post', cssAspect: 'aspect-[4/5]', cssValue: '4 / 5', ratio: 4 / 5 },
+  { id: '1:1', label: '1:1', desc: 'Square', cssAspect: 'aspect-square', cssValue: '1 / 1', ratio: 1 },
+  { id: '2:3', label: '2:3', desc: 'Print 4×6', cssAspect: 'aspect-[2/3]', cssValue: '2 / 3', ratio: 2 / 3 },
+  { id: '16:9', label: '16:9', desc: 'Landscape', cssAspect: 'aspect-video', cssValue: '16 / 9', ratio: 16 / 9 },
 ];
 
 export const LAYOUTS_BY_COUNT = {
@@ -307,9 +307,8 @@ function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
 }
 
 /**
- * Renders the photobooth strip honoring BOTH:
- * 1) `frameRatio` (each individual photo's exact aspect ratio)
- * 2) `collageRatio` (the overall exported image's dimensions)
+ * Renders the photobooth collage directly at `collageRatio` dimensions while preserving
+ * each individual photo's exact `frameRatio` at maximum size inside the collage.
  */
 export async function exportStripPng({
   leftPhotos,
@@ -339,29 +338,77 @@ export async function exportStripPng({
   const frameMeta = getFrameRatioMeta(frameRatio);
   const isDarkTheme = layout === 'filmstrip' || layout === 'contact';
   const isTwin = layout === 'twin';
+  const isFixedCollage = Boolean(collageRatio && collageRatio !== 'auto');
+  const isWideCollage = collageRatio === '16:9';
 
-  const stripW = 1640;
-  const marginX = layout === 'postcard' ? 136 : isTwin ? 84 : 96;
-  const marginTop = 124;
-  const contentW = stripW - marginX * 2;
-  const colGap = layout === 'postcard' ? 54 : isTwin ? 60 : layout === 'square' ? 18 : 34;
-  const rowGap = layout === 'contact' ? 48 : layout === 'square' ? 18 : 34;
-  const colW = Math.floor((contentW - colGap) / 2);
+  const RATIO_DIMS = {
+    '9:16': { w: 1440, h: 2560 },
+    '4:5': { w: 1440, h: 1800 },
+    '1:1': { w: 1600, h: 1600 },
+    '2:3': { w: 1440, h: 2160 },
+    '16:9': { w: 1920, h: 1080 },
+  };
 
-  // Build frame rectangles honoring the individual `frameRatio`
+  const targetDims = isFixedCollage ? RATIO_DIMS[collageRatio] : null;
+  const outW = targetDims ? targetDims.w : 1640;
+
+  const marginX = layout === 'postcard' ? 128 : isTwin ? 84 : 88;
+  const headerH = isWideCollage ? 96 : 118;
+  const footerH = isWideCollage
+    ? captionMode === 'dual'
+      ? 250
+      : 220
+    : captionMode === 'dual'
+      ? 390
+      : 340;
+
+  const availW = outW - marginX * 2;
+  const colGap = layout === 'postcard' ? 48 : isTwin ? 56 : layout === 'square' ? 18 : 30;
+  const rowGap = layout === 'contact' ? 44 : layout === 'square' ? 18 : 28;
+
+  // Determine smart grid topology (wide 16:9 spreads poses horizontally so photos stay huge)
+  const useHorizontalGrid = isWideCollage && count >= 2 && layout !== 'cinema' && layout !== 'hero3';
+  const cols = useHorizontalGrid ? (count === 4 ? 4 : count * 2) : 2;
+  const rowsCount = useHorizontalGrid ? (count === 4 ? 2 : 1) : count;
+
+  let availH = 0;
+  if (targetDims) {
+    availH = Math.max(320, targetDims.h - headerH - footerH);
+  } else {
+    const baseColW = Math.floor((availW - colGap) / 2);
+    const baseCellH = Math.round(baseColW / frameMeta.ratio);
+    if (count === 1 && layout === 'cinema') {
+      const cRatio = Math.max(frameMeta.ratio, 1.15);
+      availH = Math.round(availW / cRatio) * 2 + 36;
+    } else if (count === 2 && layout === 'staggered') {
+      availH = Math.round(baseCellH * 0.22) + baseCellH * 2 + rowGap;
+    } else if (count === 3 && layout === 'hero3') {
+      const subW = Math.floor((baseColW - 20) / 2);
+      availH = baseCellH + 24 + Math.round(subW / frameMeta.ratio);
+    } else {
+      const contactExtra = layout === 'contact' ? 26 * count : 0;
+      availH = baseCellH * count + rowGap * (count - 1) + contactExtra;
+    }
+  }
+
+  const outH = targetDims ? targetDims.h : headerH + availH + footerH;
   const frames = [];
-  let gridH = 0;
 
   if (count === 1 && layout === 'cinema') {
-    const stackGap = 38;
-    const cellW = contentW;
-    const effectiveRatio = Math.max(frameMeta.ratio, 1.15);
-    const cellH = Math.round(cellW / effectiveRatio);
+    const stackGap = 32;
+    const cRatio = Math.max(frameMeta.ratio, 1.15);
+    const maxH = Math.floor((availH - stackGap) / 2);
+    const maxW = availW;
+    const cellW = Math.min(maxW, Math.round(maxH * cRatio));
+    const cellH = Math.round(cellW / cRatio);
+    const totalGridH = cellH * 2 + stackGap;
+    const startX = marginX + Math.floor((availW - cellW) / 2);
+    const startY = headerH + Math.floor((availH - totalGridH) / 2);
     frames.push({
       role: 'left',
       idx: 0,
-      x: marginX,
-      y: marginTop,
+      x: startX,
+      y: startY,
       w: cellW,
       h: cellH,
       label: (city1 || 'PERSON 1').toUpperCase(),
@@ -369,89 +416,166 @@ export async function exportStripPng({
     frames.push({
       role: 'right',
       idx: 0,
-      x: marginX,
-      y: marginTop + cellH + stackGap,
+      x: startX,
+      y: startY + cellH + stackGap,
       w: cellW,
       h: cellH,
       label: (city2 || 'PERSON 2').toUpperCase(),
     });
-    gridH = cellH * 2 + stackGap;
+  } else if (useHorizontalGrid) {
+    // Horizontal spread for 16:9 landscape collage (keeps every photo in exact `frameRatio` at max size)
+    const gapX = 24;
+    const gapY = 22;
+    const maxCellW = Math.floor((availW - gapX * (cols - 1)) / cols);
+    const maxCellH = Math.floor((availH - gapY * (rowsCount - 1)) / rowsCount);
+    const cellW = Math.min(maxCellW, Math.round(maxCellH * frameMeta.ratio));
+    const cellH = Math.round(cellW / frameMeta.ratio);
+    const totalW = cellW * cols + gapX * (cols - 1);
+    const totalH = cellH * rowsCount + gapY * (rowsCount - 1);
+    const startX = marginX + Math.floor((availW - totalW) / 2);
+    const startY = headerH + Math.floor((availH - totalH) / 2);
+
+    if (count === 4) {
+      // 4x2: Left 2 cols = Person 1 (0,1 top; 2,3 bottom), Right 2 cols = Person 2 (0,1 top; 2,3 bottom)
+      for (let idx = 0; idx < 4; idx++) {
+        const r = Math.floor(idx / 2);
+        const cOffset = idx % 2;
+        frames.push({
+          role: 'left',
+          idx,
+          x: startX + cOffset * (cellW + gapX),
+          y: startY + r * (cellH + gapY),
+          w: cellW,
+          h: cellH,
+        });
+        frames.push({
+          role: 'right',
+          idx,
+          x: startX + (2 + cOffset) * (cellW + gapX),
+          y: startY + r * (cellH + gapY),
+          w: cellW,
+          h: cellH,
+        });
+      }
+    } else {
+      // 2-2 or 3-3: All P1 frames on left, all P2 frames on right in 1 row
+      for (let idx = 0; idx < count; idx++) {
+        frames.push({
+          role: 'left',
+          idx,
+          x: startX + idx * (cellW + gapX),
+          y: startY,
+          w: cellW,
+          h: cellH,
+        });
+        frames.push({
+          role: 'right',
+          idx,
+          x: startX + (count + idx) * (cellW + gapX),
+          y: startY,
+          w: cellW,
+          h: cellH,
+        });
+      }
+    }
   } else if (count === 2 && layout === 'staggered') {
-    const cellH = Math.round(colW / frameMeta.ratio);
-    const offset = Math.round(cellH * 0.22);
+    const maxCellW = Math.floor((availW - colGap) / 2);
+    const maxCellH = Math.floor((availH - rowGap) / 2.22);
+    const cellW = Math.min(maxCellW, Math.round(maxCellH * frameMeta.ratio));
+    const cellH = Math.round(cellW / frameMeta.ratio);
+    const offset = Math.round(cellH * 0.2);
+    const totalW = cellW * 2 + colGap;
+    const totalH = offset + cellH * 2 + rowGap;
+    const startX = marginX + Math.floor((availW - totalW) / 2);
+    const startY = headerH + Math.floor((availH - totalH) / 2);
+
     for (let r = 0; r < 2; r++) {
       frames.push({
         role: 'left',
         idx: r,
-        x: marginX,
-        y: marginTop + r * (cellH + rowGap),
-        w: colW,
+        x: startX,
+        y: startY + r * (cellH + rowGap),
+        w: cellW,
         h: cellH,
       });
       frames.push({
         role: 'right',
         idx: r,
-        x: marginX + colW + colGap,
-        y: marginTop + offset + r * (cellH + rowGap),
-        w: colW,
+        x: startX + cellW + colGap,
+        y: startY + offset + r * (cellH + rowGap),
+        w: cellW,
         h: cellH,
       });
     }
-    gridH = offset + cellH * 2 + rowGap;
   } else if (count === 3 && layout === 'hero3') {
+    const subGap = 18;
+    const innerGap = 20;
+    const maxColW = Math.floor((availW - colGap) / 2);
+    const maxColH = availH - innerGap;
+    // heroH + subH = maxColH, where heroH = colW / ratio and subH = ((colW - subGap)/2) / ratio
+    const colWFromH = Math.floor((maxColH + subGap / (2 * frameMeta.ratio)) * (2 * frameMeta.ratio / 3));
+    const colW = Math.min(maxColW, colWFromH);
     const heroH = Math.round(colW / frameMeta.ratio);
-    const subGap = 20;
     const subW = Math.floor((colW - subGap) / 2);
     const subH = Math.round(subW / frameMeta.ratio);
-    frames.push({ role: 'left', idx: 0, x: marginX, y: marginTop, w: colW, h: heroH });
-    frames.push({ role: 'right', idx: 0, x: marginX + colW + colGap, y: marginTop, w: colW, h: heroH });
-    const subY = marginTop + heroH + 24;
-    frames.push({ role: 'left', idx: 1, x: marginX, y: subY, w: subW, h: subH });
-    frames.push({ role: 'left', idx: 2, x: marginX + subW + subGap, y: subY, w: subW, h: subH });
-    frames.push({ role: 'right', idx: 1, x: marginX + colW + colGap, y: subY, w: subW, h: subH });
+    const totalW = colW * 2 + colGap;
+    const totalH = heroH + innerGap + subH;
+    const startX = marginX + Math.floor((availW - totalW) / 2);
+    const startY = headerH + Math.floor((availH - totalH) / 2);
+
+    frames.push({ role: 'left', idx: 0, x: startX, y: startY, w: colW, h: heroH });
+    frames.push({ role: 'right', idx: 0, x: startX + colW + colGap, y: startY, w: colW, h: heroH });
+    const subY = startY + heroH + innerGap;
+    frames.push({ role: 'left', idx: 1, x: startX, y: subY, w: subW, h: subH });
+    frames.push({ role: 'left', idx: 2, x: startX + subW + subGap, y: subY, w: subW, h: subH });
+    frames.push({ role: 'right', idx: 1, x: startX + colW + colGap, y: subY, w: subW, h: subH });
     frames.push({
       role: 'right',
       idx: 2,
-      x: marginX + colW + colGap + subW + subGap,
+      x: startX + colW + colGap + subW + subGap,
       y: subY,
       w: subW,
       h: subH,
     });
-    gridH = heroH + 24 + subH;
   } else {
-    const cellH = Math.round(colW / frameMeta.ratio);
-    const contactTopOffset = layout === 'contact' ? 26 : 0;
+    // Standard 2-column vertical rows honoring BOTH `frameRatio` and `availH`
+    const contactExtra = layout === 'contact' ? 24 : 0;
+    const maxCellW = Math.floor((availW - colGap) / 2);
+    const maxCellH = Math.floor((availH - rowGap * (count - 1) - contactExtra * count) / count);
+    const cellW = Math.min(maxCellW, Math.round(maxCellH * frameMeta.ratio));
+    const cellH = Math.round(cellW / frameMeta.ratio);
+    const totalW = cellW * 2 + colGap;
+    const totalH = cellH * count + rowGap * (count - 1) + contactExtra * count;
+    const startX = marginX + Math.floor((availW - totalW) / 2);
+    const startY = headerH + Math.floor((availH - totalH) / 2);
+
     for (let r = 0; r < count; r++) {
-      const y = marginTop + contactTopOffset + r * (cellH + rowGap + contactTopOffset);
+      const y = startY + contactExtra + r * (cellH + rowGap + contactExtra);
       frames.push({
         role: 'left',
         idx: r,
-        x: marginX,
+        x: startX,
         y,
-        w: colW,
+        w: cellW,
         h: cellH,
         label: layout === 'contact' ? `0${r + 1}A` : undefined,
       });
       frames.push({
         role: 'right',
         idx: r,
-        x: marginX + colW + colGap,
+        x: startX + cellW + colGap,
         y,
-        w: colW,
+        w: cellW,
         h: cellH,
         label: layout === 'contact' ? `0${r + 1}B` : undefined,
       });
     }
-    gridH = contactTopOffset * count + cellH * count + rowGap * (count - 1);
   }
 
-  const footerH = captionMode === 'dual' ? 420 : 370;
-  const stripH = marginTop + gridH + footerH;
-
-  const stripCanvas = document.createElement('canvas');
-  stripCanvas.width = stripW;
-  stripCanvas.height = stripH;
-  const ctx = stripCanvas.getContext('2d');
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
 
   const paperBg = isDarkTheme
     ? layout === 'filmstrip'
@@ -461,45 +585,47 @@ export async function exportStripPng({
       ? '#ece7e2'
       : '#ffffff';
 
-  // Background paper
-  if (isDarkTheme) {
-    ctx.fillStyle = paperBg;
-    ctx.fillRect(0, 0, stripW, stripH);
-  } else if (isTwin) {
-    ctx.fillStyle = paperBg;
-    ctx.fillRect(0, 0, stripW, stripH);
-    const pad = 24;
+  // Full-bleed paper background across the entire chosen collage dimension
+  ctx.fillStyle = paperBg;
+  ctx.fillRect(0, 0, outW, outH);
+
+  if (isTwin && frames.length >= 2) {
+    const leftFrames = frames.filter((f) => f.role === 'left');
+    const rightFrames = frames.filter((f) => f.role === 'right');
+    const pad = 20;
+    const lMinX = Math.min(...leftFrames.map((f) => f.x)) - pad;
+    const lMaxX = Math.max(...leftFrames.map((f) => f.x + f.w)) + pad;
+    const rMinX = Math.min(...rightFrames.map((f) => f.x)) - pad;
+    const rMaxX = Math.max(...rightFrames.map((f) => f.x + f.w)) + pad;
+    const topY = Math.min(...frames.map((f) => f.y)) - pad;
+    const botY = Math.max(...frames.map((f) => f.y + f.h)) + pad;
+
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(marginX - pad, 36, colW + pad * 2, marginTop - 36 + gridH + 26);
-    ctx.fillRect(marginX + colW + colGap - pad, 36, colW + pad * 2, marginTop - 36 + gridH + 26);
+    ctx.fillRect(lMinX, topY, lMaxX - lMinX, botY - topY);
+    ctx.fillRect(rMinX, topY, rMaxX - rMinX, botY - topY);
+
     ctx.save();
     ctx.strokeStyle = '#b8b0a8';
     ctx.lineWidth = 3;
-    ctx.setLineDash([14, 14]);
+    ctx.setLineDash([12, 12]);
     ctx.beginPath();
-    ctx.moveTo(stripW / 2, 36);
-    ctx.lineTo(stripW / 2, marginTop + gridH + 26);
+    ctx.moveTo(outW / 2, topY);
+    ctx.lineTo(outW / 2, botY);
     ctx.stroke();
     ctx.restore();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(marginX - pad, marginTop + gridH + 42, contentW + pad * 2, footerH - 68);
-  } else {
-    ctx.fillStyle = paperBg;
-    ctx.fillRect(0, 0, stripW, stripH);
-    if (!collageRatio || collageRatio === 'auto') {
-      ctx.strokeStyle = '#e8e3df';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, stripW - 4, stripH - 4);
-    }
+  } else if (!isDarkTheme) {
+    ctx.strokeStyle = '#e8e3df';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, outW - 4, outH - 4);
   }
 
   // 35mm filmstrip sprocket holes
   if (layout === 'filmstrip') {
     ctx.fillStyle = '#f5f2f0';
-    for (let sy = 38; sy < stripH - 38; sy += 74) {
+    for (let sy = 36; sy < outH - 36; sy += 72) {
       ctx.beginPath();
-      ctx.roundRect(24, sy, 22, 34, 5);
-      ctx.roundRect(stripW - 46, sy, 22, 34, 5);
+      ctx.roundRect(22, sy, 20, 32, 5);
+      ctx.roundRect(outW - 42, sy, 20, 32, 5);
       ctx.fill();
     }
   }
@@ -508,13 +634,14 @@ export async function exportStripPng({
   const c1 = (city1 || 'CITY 01').trim().toUpperCase();
   const c2 = (city2 || 'CITY 02').trim().toUpperCase();
   ctx.fillStyle = isDarkTheme ? '#a39c96' : '#7e7771';
-  ctx.font = '500 22px "IBM Plex Mono", monospace';
+  ctx.font = '500 21px "IBM Plex Mono", monospace';
+  const headerY = isWideCollage ? 62 : 82;
   ctx.textAlign = 'left';
-  ctx.fillText(c1, marginX, 88);
+  ctx.fillText(c1, marginX, headerY);
   ctx.textAlign = 'right';
-  ctx.fillText(c2, stripW - marginX, 88);
+  ctx.fillText(c2, outW - marginX, headerY);
 
-  // Render every photo frame at its exact individual `frameRatio`
+  // Render every photo frame
   for (const frame of frames) {
     const photoSrc = frame.role === 'left' ? leftPhotos[frame.idx] : rightPhotos[frame.idx];
     const filterId =
@@ -524,7 +651,7 @@ export async function exportStripPng({
 
     if (frame.label) {
       ctx.fillStyle = isDarkTheme ? '#9a938d' : '#7c756f';
-      ctx.font = '500 18px "IBM Plex Mono", monospace';
+      ctx.font = '500 17px "IBM Plex Mono", monospace';
       ctx.textAlign = 'left';
       ctx.fillText(frame.label, frame.x, frame.y - 8);
     }
@@ -542,7 +669,7 @@ export async function exportStripPng({
       ctx.fillStyle = isDarkTheme ? '#221f1d' : '#f3efec';
       ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
       ctx.fillStyle = isDarkTheme ? '#7c756f' : '#9a938d';
-      ctx.font = '500 22px "IBM Plex Mono", monospace';
+      ctx.font = '500 20px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillText(`POSE 0${frame.idx + 1}`, frame.x + frame.w / 2, frame.y + frame.h / 2);
     }
@@ -552,139 +679,17 @@ export async function exportStripPng({
     ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
   }
 
-  // Editorial footer
-  const ruleY = marginTop + gridH + 30;
-  if (!isTwin) {
-    ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.14)' : '#e6e0db';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(marginX, ruleY);
-    ctx.lineTo(stripW - marginX, ruleY);
-    ctx.stroke();
-  }
+  // Editorial footer anchored cleanly at bottom of the overall collage
+  const ruleY = outH - footerH + 14;
+  ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.14)' : '#e6e0db';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(marginX, ruleY);
+  ctx.lineTo(outW - marginX, ruleY);
+  ctx.stroke();
 
-  const footerStartY = ruleY + 46;
+  const footerStartY = ruleY + (isWideCollage ? 34 : 42);
   ctx.fillStyle = isDarkTheme ? '#f5f2f0' : '#171514';
   ctx.textAlign = 'center';
-  ctx.font = '500 64px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('OTHER HALF', stripW / 2, footerStartY + 28);
-
-  ctx.fillStyle = isDarkTheme ? '#a69f99' : '#6f6964';
-  ctx.font = '500 23px "IBM Plex Mono", monospace';
-  const poseWord = count === 1 ? '1 POSE' : `${count} POSES`;
-  ctx.fillText(
-    `${poseWord}  ·  ${c1}  ↔  ${c2}  ·  ${dateLabel || ''}`,
-    stripW / 2,
-    footerStartY + 84
-  );
-
-  if (captionMode === 'dual') {
-    const halfMaxW = colW - 36;
-    const leftCenterX = marginX + colW / 2;
-    const rightCenterX = marginX + colW + colGap + colW / 2;
-    const notesTopY = footerStartY + 116;
-
-    ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.14)' : '#e6e0db';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(stripW / 2, notesTopY - 10);
-    ctx.lineTo(stripW / 2, notesTopY + 132);
-    ctx.stroke();
-
-    ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
-    ctx.font = 'italic 400 33px "Cormorant Garamond", Georgia, serif';
-    ctx.textAlign = 'center';
-
-    const cleanL = (leftNote || '').trim();
-    const cleanR = (rightNote || '').trim();
-
-    if (cleanL) {
-      const qL = cleanL.startsWith('“') ? cleanL : `“${cleanL}”`;
-      const linesL = wrapTextLines(ctx, qL, halfMaxW, 3);
-      linesL.forEach((line, idx) => {
-        ctx.fillText(line, leftCenterX, notesTopY + 22 + idx * 39);
-      });
-    }
-
-    if (cleanR) {
-      const qR = cleanR.startsWith('“') ? cleanR : `“${cleanR}”`;
-      const linesR = wrapTextLines(ctx, qR, halfMaxW, 3);
-      linesR.forEach((line, idx) => {
-        ctx.fillText(line, rightCenterX, notesTopY + 22 + idx * 39);
-      });
-    }
-
-    ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
-    ctx.font = '500 19px "IBM Plex Mono", monospace';
-    ctx.fillText(`— ${c1}`, leftCenterX, notesTopY + 150);
-    ctx.fillText(`— ${c2}`, rightCenterX, notesTopY + 150);
-  } else {
-    const lyricText = (songLyric || '').trim();
-    const lyricY = footerStartY + 148;
-    if (lyricText) {
-      ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
-      ctx.font = 'italic 400 35px "Cormorant Garamond", Georgia, serif';
-      const quoted = lyricText.startsWith('“') ? lyricText : `“${lyricText}”`;
-      const maxLineW = stripW - marginX * 2 - 80;
-      const lines = wrapTextLines(ctx, quoted, maxLineW, 2);
-      if (lines.length === 1) {
-        ctx.fillText(lines[0], stripW / 2, lyricY);
-      } else {
-        ctx.fillText(lines[0], stripW / 2, lyricY - 10);
-        ctx.fillText(lines[1], stripW / 2, lyricY + 32);
-      }
-    }
-
-    if (songTitle && songTitle.trim()) {
-      ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
-      ctx.font = '400 20px "IBM Plex Mono", monospace';
-      ctx.fillText(`♪  ${songTitle.trim().toUpperCase()}`, stripW / 2, footerStartY + 230);
-    }
-  }
-
-  // If overall collage ratio is 'auto', return the strip directly
-  if (!collageRatio || collageRatio === 'auto') {
-    return stripCanvas.toDataURL('image/png');
-  }
-
-  // Otherwise compose onto the exact overall collage dimension using the SAME seamless paper surface
-  const RATIO_DIMS = {
-    '9:16': { w: 1440, h: 2560 },
-    '4:5': { w: 1440, h: 1800 },
-    '1:1': { w: 1600, h: 1600 },
-    '2:3': { w: 1440, h: 2160 },
-    '16:9': { w: 1920, h: 1080 },
-  };
-
-  const target = RATIO_DIMS[collageRatio];
-  if (!target) {
-    return stripCanvas.toDataURL('image/png');
-  }
-
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = target.w;
-  outCanvas.height = target.h;
-  const outCtx = outCanvas.getContext('2d');
-
-  // Seamless matching paper fill across the entire overall collage dimension
-  outCtx.fillStyle = paperBg;
-  outCtx.fillRect(0, 0, target.w, target.h);
-
-  outCtx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.12)' : '#e6e0db';
-  outCtx.lineWidth = 4;
-  outCtx.strokeRect(2, 2, target.w - 4, target.h - 4);
-
-  const pad = Math.round(Math.min(target.w, target.h) * 0.03);
-  const availW = target.w - pad * 2;
-  const availH = target.h - pad * 2;
-  const scale = Math.min(availW / stripCanvas.width, availH / stripCanvas.height);
-
-  const drawW = Math.round(stripCanvas.width * scale);
-  const drawH = Math.round(stripCanvas.height * scale);
-  const drawX = Math.round((target.w - drawW) / 2);
-  const drawY = Math.round((target.h - drawH) / 2);
-
-  outCtx.drawImage(stripCanvas, drawX, drawY, drawW, drawH);
-
-  return outCanvas.toDataURL('image/png');
-}
+  ctx.font = `500 ${isWideCollage ? 46 : 60}px "Cormorant Garamond", Georgia, serif`;
+  ctx.fillText('OTHER HALF',
