@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   Crop,
@@ -17,6 +17,7 @@ import {
   FRAME_RATIOS,
   LAYOUTS_BY_COUNT,
 } from '../utils/imageProcessing';
+import { FRAME_CATEGORIES, FRAME_THEMES } from '../utils/frameThemes';
 
 const LYRIC_PROMPTS = [
   {
@@ -51,6 +52,8 @@ export function EditorialDetails({
   onChangeFrameRatio,
   collageRatio,
   onChangeCollageRatio,
+  frameTheme,
+  onChangeFrameTheme,
   showTitle,
   onChangeShowTitle,
   stripTitle,
@@ -72,6 +75,19 @@ export function EditorialDetails({
   globalFilter,
   onApplyGlobalFilter,
 }) {
+  const [selectedCategory, setSelectedCategory] = useState(
+    () => FRAME_CATEGORIES[0]?.id || 'minimalist'
+  );
+
+  useEffect(() => {
+    if (frameTheme && frameTheme !== 'none' && frameTheme.includes('/')) {
+      const cat = frameTheme.split('/')[0];
+      if (FRAME_CATEGORIES.some((c) => c.id === cat)) {
+        setSelectedCategory(cat);
+      }
+    }
+  }, [frameTheme]);
+
   const cycleLyric = () => {
     const idx = LYRIC_PROMPTS.findIndex((item) => item.lyric === songLyric);
     const next = LYRIC_PROMPTS[(idx + 1) % LYRIC_PROMPTS.length];
@@ -81,6 +97,7 @@ export function EditorialDetails({
 
   const availableLayouts = LAYOUTS_BY_COUNT[poseCount] || LAYOUTS_BY_COUNT[4];
   const isPerson1 = activeRole === 'left';
+  const visibleThemes = FRAME_THEMES.filter((t) => t.category === selectedCategory);
 
   return (
     <section className="border-b border-[#171514]/12 pb-6">
@@ -97,7 +114,7 @@ export function EditorialDetails({
         </div>
       </div>
 
-      {/* Studio Controls: Pose Count, Layout, Individual Photo Ratio, Overall Collage Ratio & Title */}
+      {/* Studio Controls: Pose Count, Layout, Single Photo Ratio, Overall Collage Ratio & Title */}
       <div className="mt-5 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
@@ -160,6 +177,90 @@ export function EditorialDetails({
               </button>
             );
           })}
+        </div>
+
+        {/* Aesthetic Polaroid & Scrapbook Frame Themes (Auto-loaded by Category) */}
+        <div className="mt-3.5 border-t border-[#171514]/10 pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
+              <Sparkles className="h-3 w-3" />
+              Aesthetic Frame Pack
+            </span>
+            <span className="font-mono-meta text-[9px] tracking-[0.12em] text-[#8b847e] uppercase">
+              {FRAME_THEMES.length > 0 ? `${FRAME_THEMES.length} Frames Ready` : 'Classic Border'}
+            </span>
+          </div>
+
+          {FRAME_CATEGORIES.length > 0 ? (
+            <>
+              {/* Category Tabs: Minimalist, Nonchalant, Taamjhaam, Coquette */}
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={!isPerson1}
+                  onClick={() => onChangeFrameTheme('none')}
+                  className={`font-mono-meta rounded-full px-3 py-1 text-[9px] tracking-[0.14em] uppercase transition ${
+                    frameTheme === 'none'
+                      ? 'bg-[#171514] text-[#f5f2f0]'
+                      : 'border border-[#171514]/15 bg-white/80 text-[#5c5651] hover:border-[#171514]/40'
+                  } disabled:cursor-default`}
+                >
+                  None
+                </button>
+                {FRAME_CATEGORIES.map((cat) => {
+                  const activeCat = selectedCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat.id)}
+                      className={`font-mono-meta rounded-full px-3 py-1 text-[9px] tracking-[0.14em] uppercase transition ${
+                        activeCat
+                          ? 'bg-[#171514] text-[#f5f2f0]'
+                          : 'border border-[#171514]/15 bg-white/80 text-[#5c5651] hover:border-[#171514]/40 hover:text-[#171514]'
+                      }`}
+                    >
+                      {cat.label} ({cat.count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Scrollable Visual Frame Thumbnail Grid */}
+              <div className="mt-2.5 grid max-h-52 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-5">
+                {visibleThemes.map((item) => {
+                  const selected = frameTheme === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!isPerson1}
+                      onClick={() => onChangeFrameTheme(selected ? 'none' : item.id)}
+                      title={item.label}
+                      className={`group relative aspect-[4/5] overflow-hidden rounded-lg border bg-[#ebe6e2] p-1 transition ${
+                        selected
+                          ? 'border-[#171514] ring-2 ring-[#171514]'
+                          : 'border-[#171514]/12 hover:border-[#171514]/45'
+                      } disabled:cursor-default`}
+                    >
+                      <img
+                        src={item.url}
+                        alt={item.label}
+                        loading="lazy"
+                        className="h-full w-full object-contain"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p className="mt-1.5 text-[10px] leading-relaxed text-[#7c756f]">
+              Upload your <span className="font-mono-meta">assets/themes/</span> folder to GitHub{' '}
+              <span className="font-mono-meta">src/</span> to unlock Minimalist, Nonchalant,
+              Taamjhaam &amp; Coquette frames automatically.
+            </p>
+          )}
         </div>
 
         {/* 1) Individual Photo Frame Dimensions */}
