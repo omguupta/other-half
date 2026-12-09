@@ -10,36 +10,18 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { captureVideoFrame, getFilterCssClass } from '../utils/imageProcessing';
+import {
+  captureVideoFrame,
+  getFilterCssClass,
+  getFrameRatioMeta,
+} from '../utils/imageProcessing';
 import { playCountdownBeep, playShutterSound } from '../utils/audio';
-
-function getViewfinderAspectClass(aspectRatio, poseCount, layoutId) {
-  if (poseCount === 1 && layoutId === 'cinema') return 'aspect-[16/10]';
-  if (aspectRatio === '9:16') {
-    if (poseCount === 1) return 'aspect-[9/16]';
-    if (poseCount === 2) return 'aspect-[3/4]';
-    return 'aspect-[4/5]';
-  }
-  if (aspectRatio === '16:9') {
-    return poseCount >= 3 ? 'aspect-[16/10]' : 'aspect-[4/3]';
-  }
-  if (aspectRatio === '1:1') {
-    if (poseCount === 1) return 'aspect-[3/4]';
-    if (poseCount === 2) return 'aspect-[4/3]';
-    return 'aspect-[16/10]';
-  }
-  if (aspectRatio === '2:3') {
-    return poseCount === 1 ? 'aspect-[2/3]' : 'aspect-[4/5]';
-  }
-  return 'aspect-[4/5]';
-}
 
 export function CaptureBooth({
   activeRole,
   activeSlot,
   poseCount = 4,
-  layoutId = 'strip4x2',
-  aspectRatio = 'auto',
+  frameRatio = '4:5',
   myPhotos,
   partnerPhotos,
   myFilters,
@@ -62,7 +44,7 @@ export function CaptureBooth({
   const [isAutoRunning, setIsAutoRunning] = useState(false);
 
   const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
-  const viewfinderAspect = getViewfinderAspectClass(aspectRatio, poseCount, layoutId);
+  const frameMeta = getFrameRatioMeta(frameRatio);
 
   const stopCamera = () => {
     cancelAutoRef.current = true;
@@ -217,7 +199,8 @@ export function CaptureBooth({
       <div className="mb-3 flex items-center justify-between">
         <div>
           <p className="font-mono-meta text-[10px] tracking-[0.22em] text-[#7c756f] uppercase">
-            Booth Viewfinder · {activeRole === 'left' ? 'Person 1 (Left)' : 'Person 2 (Right)'}
+            Booth Viewfinder · {activeRole === 'left' ? 'Person 1 (Left)' : 'Person 2 (Right)'} ·{' '}
+            {frameMeta.label}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -243,9 +226,9 @@ export function CaptureBooth({
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-[240px_1fr] sm:items-stretch">
-        {/* Live Adaptive Viewfinder */}
+        {/* Live Viewfinder matching chosen Individual Photo Ratio */}
         <div
-          className={`relative ${viewfinderAspect} w-full max-w-[260px] justify-self-center overflow-hidden rounded-lg border border-[#171514]/15 bg-[#1a1817] transition-all duration-300 sm:justify-self-start`}
+          className={`relative ${frameMeta.cssAspect} w-full max-w-[260px] self-center justify-self-center overflow-hidden rounded-lg border border-[#171514]/15 bg-[#1a1817] transition-all duration-300 sm:justify-self-start`}
         >
           <video
             ref={videoRef}
@@ -439,8 +422,8 @@ export function CaptureBooth({
 
             <p className="text-[11px] leading-relaxed text-[#706a64]">
               {activeRole === 'left'
-                ? `Take or upload ${poseCount === 1 ? '1 pose' : `${poseCount} poses`} for the left column. Tap the filter badge on any frame to give each photo a different look.`
-                : `Your partner’s poses appear on the left. Match their ${poseCount === 1 ? 'pose' : `${poseCount} poses`} on the right, then download the combined strip.`}
+                ? `Take or upload ${poseCount === 1 ? '1 pose' : `${poseCount} poses`} in ${frameMeta.label} format. Tap the filter badge on any frame to give each photo a different look.`
+                : `Your partner’s poses appear on the left. Match their ${poseCount === 1 ? 'pose' : `${poseCount} poses`} (${frameMeta.label}) on the right, then download the combined strip.`}
             </p>
           </div>
         </div>
