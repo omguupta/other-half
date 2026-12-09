@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { compressForSupabase } from './imageProcessing';
+import { compressForSupabase, getDefaultLayoutForCount } from './imageProcessing';
 
 export function generateSessionCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -28,8 +28,49 @@ export function buildShareableUrl(code) {
   return url.toString();
 }
 
+function parseStudioMeta(rawFilterMode) {
+  const fallback = {
+    globalFilter: 'bw',
+    leftFilters: ['bw', 'bw', 'bw', 'bw'],
+    rightFilters: ['bw', 'bw', 'bw', 'bw'],
+    poseCount: 4,
+    layoutId: 'strip4x2',
+  };
+
+  if (!rawFilterMode || typeof rawFilterMode !== 'string') {
+    return fallback;
+  }
+
+  if (rawFilterMode.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawFilterMode);
+      const count = Math.max(1, Math.min(4, Number(parsed.poseCount) || 4));
+      const g = parsed.globalFilter || 'bw';
+      return {
+        globalFilter: g,
+        leftFilters: Array.isArray(parsed.leftFilters) ? parsed.leftFilters : [g, g, g, g],
+        rightFilters: Array.isArray(parsed.rightFilters) ? parsed.rightFilters : [g, g, g, g],
+        poseCount: count,
+        layoutId: parsed.layoutId || getDefaultLayoutForCount(count),
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  // Legacy plain string ('bw' | 'color')
+  return {
+    globalFilter: rawFilterMode,
+    leftFilters: [rawFilterMode, rawFilterMode, rawFilterMode, rawFilterMode],
+    rightFilters: [rawFilterMode, rawFilterMode, rawFilterMode, rawFilterMode],
+    poseCount: 4,
+    layoutId: 'strip4x2',
+  };
+}
+
 function mapRowToSession(row) {
   if (!row) return null;
+  const meta = parseStudioMeta(row.filter_mode);
   return {
     code: normalizeCode(row.code),
     leftPhotos: Array.isArray(row.left_photos) ? row.left_photos : [null, null, null, null],
@@ -39,7 +80,11 @@ function mapRowToSession(row) {
     songTitle: row.song_title ?? 'Mitski — My Love Mine All Mine',
     songLyric:
       row.song_lyric ?? 'Nothing in the world belongs to me, but my love mine, all mine',
-    filterMode: row.filter_mode ?? 'bw',
+    globalFilter: meta.globalFilter,
+    leftFilters: meta.leftFilters,
+    rightFilters: meta.rightFilters,
+    poseCount: meta.poseCount,
+    layoutId: meta.layoutId,
     dateLabel: row.date_label ?? '',
     updatedAt: row.updated_at,
   };
@@ -70,6 +115,15 @@ export async function saveSessionToSupabase(code, sessionState) {
     Promise.all((sessionState.rightPhotos || [null, null, null, null]).map(compressForSupabase)),
   ]);
 
+  const packedMeta = JSON.stringify({
+    v: 2,
+    globalFilter: sessionState.globalFilter ?? 'bw',
+    leftFilters: sessionState.leftFilters ?? ['bw', 'bw', 'bw', 'bw'],
+    rightFilters: sessionState.rightFilters ?? ['bw', 'bw', 'bw', 'bw'],
+    poseCount: sessionState.poseCount ?? 4,
+    layoutId: sessionState.layoutId ?? 'strip4x2',
+  });
+
   const payload = {
     code: clean,
     left_photos: compressedLeft,
@@ -78,7 +132,7 @@ export async function saveSessionToSupabase(code, sessionState) {
     city2: sessionState.city2 ?? 'SEOUL',
     song_title: sessionState.songTitle ?? '',
     song_lyric: sessionState.songLyric ?? '',
-    filter_mode: sessionState.filterMode ?? 'bw',
+    filter_mode: packedMeta,
     date_label: sessionState.dateLabel ?? '',
     updated_at: new Date().toISOString(),
   };
