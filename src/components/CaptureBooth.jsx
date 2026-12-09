@@ -10,18 +10,20 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { captureVideoFrame } from '../utils/imageProcessing';
+import { captureVideoFrame, getFilterCssClass } from '../utils/imageProcessing';
 import { playCountdownBeep, playShutterSound } from '../utils/audio';
 
 export function CaptureBooth({
   activeRole,
   activeSlot,
+  poseCount = 4,
   myPhotos,
   partnerPhotos,
+  myFilters,
+  globalFilter,
   onSelectSlot,
   onCaptureFrame,
   onUploadMultiple,
-  filterMode,
   triggerFlash,
 }) {
   const videoRef = useRef(null);
@@ -29,12 +31,14 @@ export function CaptureBooth({
   const batchInputRef = useRef(null);
   const cancelAutoRef = useRef(false);
 
-  const [cameraStatus, setCameraStatus] = useState('initializing'); // 'initializing' | 'ready' | 'error' | 'off'
+  const [cameraStatus, setCameraStatus] = useState('initializing');
   const [cameraError, setCameraError] = useState('');
   const [mirrorCamera, setMirrorCamera] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [countdown, setCountdown] = useState(null);
   const [isAutoRunning, setIsAutoRunning] = useState(false);
+
+  const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
 
   const stopCamera = () => {
     cancelAutoRef.current = true;
@@ -149,9 +153,8 @@ export function CaptureBooth({
     cancelAutoRef.current = false;
     setIsAutoRunning(true);
 
-    // Shoot empty slots first; if all 4 are filled, reshoot all 4 in order
-    const emptyIndices = [0, 1, 2, 3].filter((i) => !myPhotos[i]);
-    const queue = emptyIndices.length > 0 ? emptyIndices : [0, 1, 2, 3];
+    const emptyIndices = slotIndices.filter((i) => !myPhotos[i]);
+    const queue = emptyIndices.length > 0 ? emptyIndices : slotIndices;
 
     for (let i = 0; i < queue.length; i++) {
       if (cancelAutoRef.current) break;
@@ -173,7 +176,7 @@ export function CaptureBooth({
   };
 
   const handleBatchUpload = (e) => {
-    const files = Array.from(e.target.files || []).slice(0, 4);
+    const files = Array.from(e.target.files || []).slice(0, poseCount);
     if (files.length > 0) {
       onUploadMultiple(files);
     }
@@ -181,11 +184,12 @@ export function CaptureBooth({
   };
 
   const partnerReferencePhoto = activeRole === 'right' ? partnerPhotos[activeSlot] : null;
-  const filledCount = myPhotos.filter(Boolean).length;
-  const filterClass = filterMode === 'bw' ? 'filter-bw' : 'filter-color';
+  const filledCount = slotIndices.filter((i) => Boolean(myPhotos[i])).length;
+  const activeFilterId = myFilters?.[activeSlot] || globalFilter || 'bw';
+  const filterClass = getFilterCssClass(activeFilterId);
 
   return (
-    <section className="py-6 border-b border-[#171514]/12">
+    <section className="border-b border-[#171514]/12 py-6">
       <div className="mb-3 flex items-center justify-between">
         <div>
           <p className="font-mono-meta text-[10px] tracking-[0.22em] text-[#7c756f] uppercase">
@@ -193,7 +197,7 @@ export function CaptureBooth({
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          {[0, 1, 2, 3].map((idx) => (
+          {slotIndices.map((idx) => (
             <button
               key={idx}
               type="button"
@@ -254,7 +258,7 @@ export function CaptureBooth({
           {/* Subtle Editorial Viewfinder Frame Marks */}
           {cameraStatus === 'ready' && (
             <div className="pointer-events-none absolute inset-3 border border-white/15">
-              <div className="absolute top-2 left-2 rounded bg-[#171514]/55 px-2 py-0.5 font-mono-meta text-[9px] tracking-[0.18em] text-white/90 uppercase">
+              <div className="font-mono-meta absolute top-2 left-2 rounded bg-[#171514]/55 px-2 py-0.5 text-[9px] tracking-[0.18em] text-white/90 uppercase">
                 POSE 0{activeSlot + 1}
               </div>
             </div>
@@ -268,7 +272,7 @@ export function CaptureBooth({
                 alt={`Partner pose 0${activeSlot + 1}`}
                 className={`aspect-[4/5] w-full object-cover ${filterClass}`}
               />
-              <div className="bg-[#171514]/80 py-0.5 text-center font-mono-meta text-[7px] tracking-widest text-white uppercase">
+              <div className="font-mono-meta bg-[#171514]/80 py-0.5 text-center text-[7px] tracking-widest text-white uppercase">
                 Partner
               </div>
             </div>
@@ -295,9 +299,7 @@ export function CaptureBooth({
               {cameraStatus === 'off' ? (
                 <>
                   <VideoOff className="mb-2.5 h-6 w-6 text-[#9b948e]" />
-                  <p className="text-xs leading-relaxed text-[#d7d0ca]">
-                    Camera is turned off.
-                  </p>
+                  <p className="text-xs leading-relaxed text-[#d7d0ca]">Camera is turned off.</p>
                   <button
                     type="button"
                     onClick={startCamera}
@@ -353,10 +355,10 @@ export function CaptureBooth({
                 >
                   <Camera className="h-3.5 w-3.5" />
                   {filledCount === 0
-                    ? 'Start 4-Pose Session'
-                    : filledCount < 4
-                      ? `Capture Remaining (${4 - filledCount})`
-                      : 'Retake All 4 Poses'}
+                    ? `Start ${poseCount}-Pose Session`
+                    : filledCount < poseCount
+                      ? `Capture Remaining (${poseCount - filledCount})`
+                      : `Retake All ${poseCount} Poses`}
                 </button>
 
                 <button
@@ -417,8 +419,8 @@ export function CaptureBooth({
 
             <p className="text-[11px] leading-relaxed text-[#706a64]">
               {activeRole === 'left'
-                ? 'Take or upload 4 poses for the left column. Hover any frame on the strip to retake or replace it individually.'
-                : 'Your partner’s poses appear on the left. Match their framing on the right, then download the combined strip.'}
+                ? `Take or upload ${poseCount === 1 ? '1 pose' : `${poseCount} poses`} for the left column. Tap the filter badge on any frame to give each photo a different look.`
+                : `Your partner’s poses appear on the left. Match their ${poseCount === 1 ? 'pose' : `${poseCount} poses`} on the right, then download the combined strip.`}
             </p>
           </div>
         </div>
