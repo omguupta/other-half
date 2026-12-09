@@ -21,6 +21,8 @@ export function PhotoStrip({
   layoutId,
   frameRatio = '4:5',
   collageRatio = 'auto',
+  showTitle = true,
+  stripTitle = 'OTHER HALF',
   captionMode = 'single',
   leftNote = '',
   rightNote = '',
@@ -64,11 +66,12 @@ export function PhotoStrip({
   const isTwin = activeLayout === 'twin';
   const myFilters = activeRole === 'left' ? leftFilters : rightFilters;
   const activeSlotFilter = myFilters?.[activeSlot] || globalFilter || 'bw';
+  const cleanTitle = (stripTitle || '').trim();
+  const hasTitle = Boolean(showTitle && cleanTitle);
 
   const useHorizontalGrid =
     isWideCollage && poseCount >= 2 && activeLayout !== 'cinema' && activeLayout !== 'hero3';
 
-  // Calculate exact pixel cell size when Overall Collage Ratio is fixed so photos keep their exact Single Pic Ratio at maximum size
   useEffect(() => {
     if (!isFixedCollage) {
       setCellDims(null);
@@ -150,6 +153,8 @@ export function PhotoStrip({
     activeLayout,
     useHorizontalGrid,
     isTwin,
+    showTitle,
+    stripTitle,
     captionMode,
     leftNote,
     rightNote,
@@ -501,7 +506,7 @@ export function PhotoStrip({
           </>
         )}
 
-        {/* Top micro-column labels + Ratio indicator */}
+        {/* Top micro-column labels */}
         <div
           className={`font-mono-meta mb-2 grid shrink-0 grid-cols-2 gap-2.5 text-[9px] tracking-[0.22em] uppercase ${
             isDarkTheme ? 'text-[#a39c96]' : 'text-[#7e7771]'
@@ -527,7 +532,7 @@ export function PhotoStrip({
           </div>
         </div>
 
-        {/* Center Grid Area (fills remaining overall collage height without distorting single photo ratio) */}
+        {/* Center Grid Area */}
         <div
           ref={gridViewportRef}
           className={
@@ -547,15 +552,17 @@ export function PhotoStrip({
                 : 'border-[#ebe6e2]'
           }`}
         >
+          {hasTitle && (
+            <p
+              className={`font-editorial font-medium tracking-[0.14em] ${
+                isWideCollage ? 'text-lg' : 'text-2xl'
+              } ${isDarkTheme ? 'text-[#f5f2f0]' : 'text-[#171514]'}`}
+            >
+              {cleanTitle}
+            </p>
+          )}
           <p
-            className={`font-editorial font-medium tracking-[0.14em] ${
-              isWideCollage ? 'text-lg' : 'text-2xl'
-            } ${isDarkTheme ? 'text-[#f5f2f0]' : 'text-[#171514]'}`}
-          >
-            OTHER HALF
-          </p>
-          <p
-            className={`font-mono-meta mt-0.5 text-[8px] tracking-[0.2em] uppercase ${
+            className={`font-mono-meta ${hasTitle ? 'mt-0.5' : ''} text-[8px] tracking-[0.2em] uppercase ${
               isDarkTheme ? 'text-[#a69f99]' : 'text-[#7c756f]'
             }`}
           >
