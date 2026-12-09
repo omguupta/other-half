@@ -1,7 +1,7 @@
 // Canvas image capture, upload normalization, filters, layouts, aspect ratios, and high-res PNG export
 
-const FRAME_W = 720;
-const FRAME_H = 900; // Classic 4:5 editorial portrait frame
+const FRAME_W = 960;
+const FRAME_H = 1280; // High-res 3:4 sensor frame so tall (9:16) and wide crops stay sharp
 
 export const FILM_FILTERS = [
   { id: 'bw', label: 'B&W Film', shortLabel: 'B&W', cssClass: 'filter-bw' },
@@ -28,8 +28,8 @@ export const LAYOUTS_BY_COUNT = {
     { id: 'postcard', label: 'Gallery Mat', desc: 'Wide archival border' },
   ],
   2: [
-    { id: 'booth2x2', label: 'Classic 2×2', desc: '4:5 portrait grid' },
-    { id: 'square', label: 'Square Grid', desc: '1:1 medium-format frames' },
+    { id: 'booth2x2', label: 'Classic 2×2', desc: '2-row balanced grid' },
+    { id: 'square', label: 'Square Grid', desc: 'Medium-format frames' },
     { id: 'staggered', label: 'Staggered', desc: 'Offset editorial columns' },
   ],
   3: [
@@ -112,7 +112,7 @@ export function captureVideoFrame(videoEl, { mirror = true } = {}) {
     mirror
   );
 
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', 0.86);
 }
 
 export function processUploadedImage(file) {
@@ -138,7 +138,7 @@ export function processUploadedImage(file) {
           FRAME_H,
           false
         );
-        resolve(canvas.toDataURL('image/jpeg', 0.85));
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
       };
       img.src = reader.result;
     };
@@ -147,7 +147,7 @@ export function processUploadedImage(file) {
 }
 
 export function compressForSupabase(dataUrl, options = {}) {
-  const { width = 480, height = 600, quality = 0.75 } =
+  const { width = 540, height = 720, quality = 0.74 } =
     typeof options === 'object' && options !== null ? options : {};
 
   return new Promise((resolve) => {
@@ -161,7 +161,7 @@ export function compressForSupabase(dataUrl, options = {}) {
       return;
     }
 
-    if (dataUrl.length < 65000 && dataUrl.startsWith('data:image/jpeg')) {
+    if (dataUrl.length < 75000 && dataUrl.startsWith('data:image/jpeg')) {
       resolve(dataUrl);
       return;
     }
@@ -291,8 +291,8 @@ function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
 }
 
 /**
- * Renders the photobooth strip to a high-resolution PNG matching pose count, layout,
- * per-photo filters, caption mode (single vs dual), and overall aspect ratio.
+ * Renders the photobooth strip at the exact chosen aspect ratio,
+ * scaling the photo frames themselves to fill the entire canvas cleanly.
  */
 export async function exportStripPng({
   leftPhotos,
@@ -320,22 +320,74 @@ export async function exportStripPng({
   const layout = layoutId || getDefaultLayoutForCount(count);
   const isDarkTheme = layout === 'filmstrip' || layout === 'contact';
   const isTwin = layout === 'twin';
+  const isFixedRatio = Boolean(aspectRatio && aspectRatio !== 'auto');
+  const isWide = aspectRatio === '16:9';
 
-  const stripW = 1640;
-  const marginX = layout === 'postcard' ? 136 : 96;
-  const headerTopH = 74;
-  const marginTop = 64 + headerTopH;
+  const RATIO_DIMS = {
+    '9:16': { w: 1440, h: 2560 },
+    '4:5': { w: 1440, h: 1800 },
+    '1:1': { w: 1600, h: 1600 },
+    '2:3': { w: 1440, h: 2160 },
+    '16:9': { w: 1920, h: 1080 },
+  };
+
+  const targetDims = isFixedRatio ? RATIO_DIMS[aspectRatio] : null;
+  const stripW = targetDims ? targetDims.w : 1640;
+
+  const marginX =
+    layout === 'postcard'
+      ? isFixedRatio
+        ? 112
+        : 136
+      : isTwin
+        ? 84
+        : isFixedRatio
+          ? 76
+          : 96;
+
+  const marginTop = isWide ? 96 : 124;
+  const footerH = isWide
+    ? captionMode === 'dual'
+      ? 265
+      : 235
+    : captionMode === 'dual'
+      ? 400
+      : 350;
+
   const contentW = stripW - marginX * 2;
-  const colGap = layout === 'postcard' ? 56 : isTwin ? 64 : 36;
-  const rowGap = layout === 'contact' ? 52 : 36;
+  const colGap = layout === 'postcard' ? 48 : isTwin ? 58 : 30;
+  const rowGap = layout === 'contact' ? (isWide ? 34 : 46) : isWide ? 22 : 30;
   const colW = Math.floor((contentW - colGap) / 2);
 
-  const frames = [];
+  // Compute gridH: either exact remaining height of the chosen aspect ratio, or natural 4:5 height
   let gridH = 0;
+  if (targetDims) {
+    gridH = Math.max(360, targetDims.h - marginTop - footerH);
+  } else {
+    const defaultCellH = Math.round(colW * 1.25);
+    if (count === 1 && layout === 'cinema') {
+      gridH = Math.round(contentW * 0.58) * 2 + 40;
+    } else if (count === 2 && layout === 'square') {
+      gridH = colW * 2 + rowGap;
+    } else if (count === 2 && layout === 'staggered') {
+      gridH = 100 + defaultCellH * 2 + rowGap;
+    } else if (count === 3 && layout === 'hero3') {
+      const subW = Math.floor((colW - 20) / 2);
+      gridH = defaultCellH + 24 + Math.round(subW * 1.05);
+    } else {
+      gridH = defaultCellH * count + rowGap * (count - 1);
+    }
+  }
+
+  const stripH = targetDims ? targetDims.h : marginTop + gridH + footerH;
+
+  // Build frame rectangles so photos fill 100% of gridH
+  const frames = [];
 
   if (count === 1 && layout === 'cinema') {
+    const stackGap = isWide ? 24 : 36;
     const cellW = contentW;
-    const cellH = Math.round(cellW * 0.6);
+    const cellH = Math.floor((gridH - stackGap) / 2);
     frames.push({
       role: 'left',
       idx: 0,
@@ -349,44 +401,58 @@ export async function exportStripPng({
       role: 'right',
       idx: 0,
       x: marginX,
-      y: marginTop + cellH + 44,
+      y: marginTop + cellH + stackGap,
       w: cellW,
       h: cellH,
       label: (city2 || 'PERSON 2').toUpperCase(),
     });
-    gridH = cellH * 2 + 44;
-  } else if (count === 2 && layout === 'square') {
-    const cellH = colW;
-    for (let r = 0; r < 2; r++) {
-      frames.push({ role: 'left', idx: r, x: marginX, y: marginTop + r * (cellH + rowGap), w: colW, h: cellH });
-      frames.push({ role: 'right', idx: r, x: marginX + colW + colGap, y: marginTop + r * (cellH + rowGap), w: colW, h: cellH });
-    }
-    gridH = cellH * 2 + rowGap;
   } else if (count === 2 && layout === 'staggered') {
-    const cellH = Math.round(colW * 1.25);
-    const offset = 110;
+    const offset = isWide ? 44 : 96;
+    const cellH = Math.floor((gridH - offset - rowGap) / 2);
     for (let r = 0; r < 2; r++) {
-      frames.push({ role: 'left', idx: r, x: marginX, y: marginTop + r * (cellH + rowGap), w: colW, h: cellH });
-      frames.push({ role: 'right', idx: r, x: marginX + colW + colGap, y: marginTop + offset + r * (cellH + rowGap), w: colW, h: cellH });
+      frames.push({
+        role: 'left',
+        idx: r,
+        x: marginX,
+        y: marginTop + r * (cellH + rowGap),
+        w: colW,
+        h: cellH,
+      });
+      frames.push({
+        role: 'right',
+        idx: r,
+        x: marginX + colW + colGap,
+        y: marginTop + offset + r * (cellH + rowGap),
+        w: colW,
+        h: cellH,
+      });
     }
-    gridH = offset + cellH * 2 + rowGap;
   } else if (count === 3 && layout === 'hero3') {
-    const heroH = Math.round(colW * 1.25);
     const subGap = 20;
     const subW = Math.floor((colW - subGap) / 2);
-    const subH = Math.round(subW * 1.08);
+    const innerGap = isWide ? 18 : 24;
+    const availH = gridH - innerGap;
+    const heroH = Math.floor(availH * 0.58);
+    const subH = availH - heroH;
     frames.push({ role: 'left', idx: 0, x: marginX, y: marginTop, w: colW, h: heroH });
     frames.push({ role: 'right', idx: 0, x: marginX + colW + colGap, y: marginTop, w: colW, h: heroH });
-    const subY = marginTop + heroH + 24;
+    const subY = marginTop + heroH + innerGap;
     frames.push({ role: 'left', idx: 1, x: marginX, y: subY, w: subW, h: subH });
     frames.push({ role: 'left', idx: 2, x: marginX + subW + subGap, y: subY, w: subW, h: subH });
     frames.push({ role: 'right', idx: 1, x: marginX + colW + colGap, y: subY, w: subW, h: subH });
-    frames.push({ role: 'right', idx: 2, x: marginX + colW + colGap + subW + subGap, y: subY, w: subW, h: subH });
-    gridH = heroH + 24 + subH;
+    frames.push({
+      role: 'right',
+      idx: 2,
+      x: marginX + colW + colGap + subW + subGap,
+      y: subY,
+      w: subW,
+      h: subH,
+    });
   } else {
-    const cellH = Math.round(colW * 1.25);
+    const contactTopOffset = layout === 'contact' ? 24 : 0;
+    const cellH = Math.floor((gridH - rowGap * (count - 1) - contactTopOffset * count) / count);
     for (let r = 0; r < count; r++) {
-      const y = marginTop + r * (cellH + rowGap);
+      const y = marginTop + contactTopOffset + r * (cellH + rowGap + contactTopOffset);
       frames.push({
         role: 'left',
         idx: r,
@@ -406,39 +472,35 @@ export async function exportStripPng({
         label: layout === 'contact' ? `0${r + 1}B` : undefined,
       });
     }
-    gridH = cellH * count + rowGap * (count - 1);
   }
-
-  const footerH = captionMode === 'dual' ? 430 : 380;
-  const stripH = marginTop + gridH + footerH;
 
   const canvas = document.createElement('canvas');
   canvas.width = stripW;
   canvas.height = stripH;
   const ctx = canvas.getContext('2d');
 
-  // Background paper
+  // Strip paper background (full bleed)
   if (isDarkTheme) {
     ctx.fillStyle = layout === 'filmstrip' ? '#171514' : '#141312';
     ctx.fillRect(0, 0, stripW, stripH);
   } else if (isTwin) {
     ctx.fillStyle = '#ece7e2';
     ctx.fillRect(0, 0, stripW, stripH);
-    const pad = 28;
+    const pad = 24;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(marginX - pad, 44, colW + pad * 2, marginTop - 44 + gridH + 34);
-    ctx.fillRect(marginX + colW + colGap - pad, 44, colW + pad * 2, marginTop - 44 + gridH + 34);
+    ctx.fillRect(marginX - pad, 36, colW + pad * 2, marginTop - 36 + gridH + 26);
+    ctx.fillRect(marginX + colW + colGap - pad, 36, colW + pad * 2, marginTop - 36 + gridH + 26);
     ctx.save();
     ctx.strokeStyle = '#b8b0a8';
     ctx.lineWidth = 3;
     ctx.setLineDash([14, 14]);
     ctx.beginPath();
-    ctx.moveTo(stripW / 2, 44);
-    ctx.lineTo(stripW / 2, marginTop + gridH + 34);
+    ctx.moveTo(stripW / 2, 36);
+    ctx.lineTo(stripW / 2, marginTop + gridH + 26);
     ctx.stroke();
     ctx.restore();
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(marginX - pad, marginTop + gridH + 54, contentW + pad * 2, footerH - 86);
+    ctx.fillRect(marginX - pad, marginTop + gridH + 42, contentW + pad * 2, footerH - 68);
   } else {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, stripW, stripH);
@@ -450,10 +512,10 @@ export async function exportStripPng({
   // 35mm filmstrip sprocket holes
   if (layout === 'filmstrip') {
     ctx.fillStyle = '#f5f2f0';
-    for (let sy = 42; sy < stripH - 42; sy += 76) {
+    for (let sy = 38; sy < stripH - 38; sy += 74) {
       ctx.beginPath();
-      ctx.roundRect(30, sy, 26, 38, 6);
-      ctx.roundRect(stripW - 56, sy, 26, 38, 6);
+      ctx.roundRect(24, sy, 22, 34, 5);
+      ctx.roundRect(stripW - 46, sy, 22, 34, 5);
       ctx.fill();
     }
   }
@@ -462,13 +524,14 @@ export async function exportStripPng({
   const c1 = (city1 || 'CITY 01').trim().toUpperCase();
   const c2 = (city2 || 'CITY 02').trim().toUpperCase();
   ctx.fillStyle = isDarkTheme ? '#a39c96' : '#7e7771';
-  ctx.font = '500 22px "IBM Plex Mono", monospace';
+  ctx.font = '500 21px "IBM Plex Mono", monospace';
+  const headerY = isWide ? 64 : 88;
   ctx.textAlign = 'left';
-  ctx.fillText(c1, marginX, 106);
+  ctx.fillText(c1, marginX, headerY);
   ctx.textAlign = 'right';
-  ctx.fillText(c2, stripW - marginX, 106);
+  ctx.fillText(c2, stripW - marginX, headerY);
 
-  // Render every frame
+  // Render every photo frame full-bleed into its calculated dimensions
   for (const frame of frames) {
     const photoSrc = frame.role === 'left' ? leftPhotos[frame.idx] : rightPhotos[frame.idx];
     const filterId =
@@ -478,9 +541,9 @@ export async function exportStripPng({
 
     if (frame.label) {
       ctx.fillStyle = isDarkTheme ? '#9a938d' : '#7c756f';
-      ctx.font = '500 18px "IBM Plex Mono", monospace';
+      ctx.font = '500 17px "IBM Plex Mono", monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(frame.label, frame.x, frame.y - 12);
+      ctx.fillText(frame.label, frame.x, frame.y - 8);
     }
 
     if (photoSrc) {
@@ -507,146 +570,101 @@ export async function exportStripPng({
   }
 
   // Editorial footer
-  const footerStartY = marginTop + gridH + (isTwin ? 124 : 74);
-
+  const ruleY = marginTop + gridH + (isWide ? 22 : 30);
   if (!isTwin) {
     ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.14)' : '#e6e0db';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(marginX, marginTop + gridH + 34);
-    ctx.lineTo(stripW - marginX, marginTop + gridH + 34);
+    ctx.moveTo(marginX, ruleY);
+    ctx.lineTo(stripW - marginX, ruleY);
     ctx.stroke();
   }
 
+  const footerStartY = ruleY + (isWide ? 36 : 44);
   ctx.fillStyle = isDarkTheme ? '#f5f2f0' : '#171514';
   ctx.textAlign = 'center';
-  ctx.font = '500 66px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('OTHER HALF', stripW / 2, footerStartY + 34);
+  ctx.font = `500 ${isWide ? 48 : 62}px "Cormorant Garamond", Georgia, serif`;
+  ctx.fillText('OTHER HALF', stripW / 2, footerStartY + (isWide ? 16 : 26));
 
   ctx.fillStyle = isDarkTheme ? '#a69f99' : '#6f6964';
-  ctx.font = '500 24px "IBM Plex Mono", monospace';
+  ctx.font = `500 ${isWide ? 19 : 22}px "IBM Plex Mono", monospace`;
   const poseWord = count === 1 ? '1 POSE' : `${count} POSES`;
   ctx.fillText(
     `${poseWord}  ·  ${c1}  ↔  ${c2}  ·  ${dateLabel || ''}`,
     stripW / 2,
-    footerStartY + 96
+    footerStartY + (isWide ? 56 : 80)
   );
 
   if (captionMode === 'dual') {
-    // Side-by-side His & Hers notes under each column
     const halfMaxW = colW - 36;
     const leftCenterX = marginX + colW / 2;
     const rightCenterX = marginX + colW + colGap + colW / 2;
+    const notesTopY = footerStartY + (isWide ? 82 : 112);
 
-    // Vertical hairline divider between left & right notes
     ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.14)' : '#e6e0db';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(stripW / 2, footerStartY + 130);
-    ctx.lineTo(stripW / 2, footerStartY + 266);
+    ctx.moveTo(stripW / 2, notesTopY - 10);
+    ctx.lineTo(stripW / 2, notesTopY + (isWide ? 86 : 128));
     ctx.stroke();
 
     ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
-    ctx.font = 'italic 400 33px "Cormorant Garamond", Georgia, serif';
+    ctx.font = `italic 400 ${isWide ? 28 : 32}px "Cormorant Garamond", Georgia, serif`;
     ctx.textAlign = 'center';
 
     const cleanL = (leftNote || '').trim();
     const cleanR = (rightNote || '').trim();
+    const maxNoteLines = isWide ? 2 : 3;
+    const lineStep = isWide ? 32 : 38;
 
     if (cleanL) {
       const qL = cleanL.startsWith('“') ? cleanL : `“${cleanL}”`;
-      const linesL = wrapTextLines(ctx, qL, halfMaxW, 3);
+      const linesL = wrapTextLines(ctx, qL, halfMaxW, maxNoteLines);
       linesL.forEach((line, idx) => {
-        ctx.fillText(line, leftCenterX, footerStartY + 164 + idx * 40);
+        ctx.fillText(line, leftCenterX, notesTopY + 20 + idx * lineStep);
       });
     }
 
     if (cleanR) {
       const qR = cleanR.startsWith('“') ? cleanR : `“${cleanR}”`;
-      const linesR = wrapTextLines(ctx, qR, halfMaxW, 3);
+      const linesR = wrapTextLines(ctx, qR, halfMaxW, maxNoteLines);
       linesR.forEach((line, idx) => {
-        ctx.fillText(line, rightCenterX, footerStartY + 164 + idx * 40);
+        ctx.fillText(line, rightCenterX, notesTopY + 20 + idx * lineStep);
       });
     }
 
-    // Column attribution micro-labels
     ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
-    ctx.font = '500 19px "IBM Plex Mono", monospace';
-    ctx.fillText(`— ${c1}`, leftCenterX, footerStartY + 294);
-    ctx.fillText(`— ${c2}`, rightCenterX, footerStartY + 294);
+    ctx.font = `500 ${isWide ? 16 : 18}px "IBM Plex Mono", monospace`;
+    const attrY = notesTopY + (isWide ? 94 : 144);
+    ctx.fillText(`— ${c1}`, leftCenterX, attrY);
+    ctx.fillText(`— ${c2}`, rightCenterX, attrY);
   } else {
-    // Single shared song lyric + title
     const lyricText = (songLyric || '').trim();
+    const lyricY = footerStartY + (isWide ? 102 : 144);
     if (lyricText) {
       ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
-      ctx.font = 'italic 400 36px "Cormorant Garamond", Georgia, serif';
+      ctx.font = `italic 400 ${isWide ? 30 : 35}px "Cormorant Garamond", Georgia, serif`;
       const quoted = lyricText.startsWith('“') ? lyricText : `“${lyricText}”`;
       const maxLineW = stripW - marginX * 2 - 80;
-      const lines = wrapTextLines(ctx, quoted, maxLineW, 2);
+      const lines = wrapTextLines(ctx, quoted, maxLineW, isWide ? 1 : 2);
       if (lines.length === 1) {
-        ctx.fillText(lines[0], stripW / 2, footerStartY + 166);
+        ctx.fillText(lines[0], stripW / 2, lyricY);
       } else {
-        ctx.fillText(lines[0], stripW / 2, footerStartY + 154);
-        ctx.fillText(lines[1], stripW / 2, footerStartY + 198);
+        ctx.fillText(lines[0], stripW / 2, lyricY - 10);
+        ctx.fillText(lines[1], stripW / 2, lyricY + 32);
       }
     }
 
     if (songTitle && songTitle.trim()) {
       ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
-      ctx.font = '400 21px "IBM Plex Mono", monospace';
-      ctx.fillText(`♪  ${songTitle.trim().toUpperCase()}`, stripW / 2, footerStartY + 252);
+      ctx.font = `400 ${isWide ? 17 : 20}px "IBM Plex Mono", monospace`;
+      ctx.fillText(
+        `♪  ${songTitle.trim().toUpperCase()}`,
+        stripW / 2,
+        footerStartY + (isWide ? 142 : 222)
+      );
     }
   }
 
-  // If user chose 'auto', export the exact strip canvas directly
-  if (!aspectRatio || aspectRatio === 'auto') {
-    return canvas.toDataURL('image/png');
-  }
-
-  // Otherwise fit the strip proportionally onto an exact target aspect-ratio canvas (9:16, 4:5, 1:1, 2:3, 16:9)
-  const RATIO_DIMS = {
-    '9:16': { w: 1440, h: 2560 },
-    '4:5': { w: 1440, h: 1800 },
-    '1:1': { w: 1600, h: 1600 },
-    '2:3': { w: 1440, h: 2160 },
-    '16:9': { w: 1920, h: 1080 },
-  };
-
-  const target = RATIO_DIMS[aspectRatio];
-  if (!target) {
-    return canvas.toDataURL('image/png');
-  }
-
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = target.w;
-  outCanvas.height = target.h;
-  const outCtx = outCanvas.getContext('2d');
-
-  // Archival gallery mat background
-  outCtx.fillStyle = isDarkTheme ? '#100f0e' : '#f1ece7';
-  outCtx.fillRect(0, 0, target.w, target.h);
-
-  // Subtle inner gallery border
-  outCtx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(23,21,20,0.08)';
-  outCtx.lineWidth = 3;
-  outCtx.strokeRect(28, 28, target.w - 56, target.h - 56);
-
-  const pad = Math.round(Math.min(target.w, target.h) * 0.055);
-  const availW = target.w - pad * 2;
-  const availH = target.h - pad * 2;
-  const scale = Math.min(availW / canvas.width, availH / canvas.height);
-
-  const drawW = Math.round(canvas.width * scale);
-  const drawH = Math.round(canvas.height * scale);
-  const drawX = Math.round((target.w - drawW) / 2);
-  const drawY = Math.round((target.h - drawH) / 2);
-
-  outCtx.save();
-  outCtx.shadowColor = 'rgba(23, 21, 20, 0.16)';
-  outCtx.shadowBlur = 44;
-  outCtx.shadowOffsetY = 16;
-  outCtx.drawImage(canvas, drawX, drawY, drawW, drawH);
-  outCtx.restore();
-
-  return outCanvas.toDataURL('image/png');
+  return canvas.toDataURL('image/png');
 }
