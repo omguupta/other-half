@@ -1,4 +1,5 @@
-// Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, and high-res PNG export
+// Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, frame themes, and high-res PNG export
+import { getFrameOverlayUrl } from './frameThemes';
 
 const FRAME_W = 960;
 const FRAME_H = 1280;
@@ -316,6 +317,7 @@ export async function exportStripPng({
   layoutId = 'strip4x2',
   frameRatio = '4:5',
   collageRatio = 'auto',
+  frameTheme = 'none',
   showTitle = true,
   stripTitle = 'OTHER HALF',
   captionMode = 'single',
@@ -340,6 +342,16 @@ export async function exportStripPng({
   const isWideCollage = collageRatio === '16:9';
   const cleanTitle = (stripTitle || '').trim();
   const hasTitle = Boolean(showTitle && cleanTitle);
+
+  let overlayImg = null;
+  const overlayUrl = getFrameOverlayUrl(frameTheme);
+  if (overlayUrl) {
+    try {
+      overlayImg = await loadImage(overlayUrl);
+    } catch {
+      overlayImg = null;
+    }
+  }
 
   const RATIO_DIMS = {
     '9:16': { w: 1440, h: 2560 },
@@ -666,9 +678,13 @@ export async function exportStripPng({
       ctx.fillText(`POSE 0${frame.idx + 1}`, frame.x + frame.w / 2, frame.y + frame.h / 2);
     }
 
-    ctx.strokeStyle = isDarkTheme ? 'rgba(255, 255, 255, 0.14)' : 'rgba(23, 21, 20, 0.08)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+    if (overlayImg) {
+      ctx.drawImage(overlayImg, frame.x, frame.y, frame.w, frame.h);
+    } else {
+      ctx.strokeStyle = isDarkTheme ? 'rgba(255, 255, 255, 0.14)' : 'rgba(23, 21, 20, 0.08)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+    }
   }
 
   const ruleY = outH - footerH + 14;
