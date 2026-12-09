@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowLeftRight, Disc3, MapPin, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Disc3, Layers, MapPin, Palette, Sparkles } from 'lucide-react';
+import { FILM_FILTERS, LAYOUTS_BY_COUNT } from '../utils/imageProcessing';
 
 const LYRIC_PROMPTS = [
   {
@@ -25,6 +26,11 @@ const LYRIC_PROMPTS = [
 ];
 
 export function EditorialDetails({
+  activeRole,
+  poseCount,
+  onChangePoseCount,
+  layoutId,
+  onChangeLayoutId,
   city1,
   city2,
   onChangeCity1,
@@ -33,8 +39,8 @@ export function EditorialDetails({
   songLyric,
   onChangeSongTitle,
   onChangeSongLyric,
-  filterMode,
-  onChangeFilterMode,
+  globalFilter,
+  onApplyGlobalFilter,
 }) {
   const cycleLyric = () => {
     const idx = LYRIC_PROMPTS.findIndex((item) => item.lyric === songLyric);
@@ -43,47 +49,119 @@ export function EditorialDetails({
     onChangeSongLyric(next.lyric);
   };
 
+  const availableLayouts = LAYOUTS_BY_COUNT[poseCount] || LAYOUTS_BY_COUNT[4];
+  const isPerson1 = activeRole === 'left';
+
   return (
     <section className="border-b border-[#171514]/12 pb-6">
-      {/* Signature Editorial Headline + Film Mode Toggle */}
+      {/* Signature Editorial Headline */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="font-mono-meta text-[10px] tracking-[0.26em] text-[#7c756f] uppercase">
-            4 POSES · 1 SONG · 2 CITIES
+            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · 1 SONG · 2 CITIES
           </p>
           <h1 className="font-editorial mt-1.5 text-3xl leading-[1.05] font-normal tracking-tight text-[#171514] sm:text-4xl">
             Two halves, one frame.
           </h1>
         </div>
+      </div>
 
-        {/* High-Contrast B&W / Color Toggle */}
-        <div
-          role="group"
-          aria-label="Film filter mode"
-          className="inline-flex rounded-full border border-[#171514]/15 bg-white/75 p-1 shadow-xs"
-        >
-          <button
-            type="button"
-            onClick={() => onChangeFilterMode('bw')}
-            className={`font-mono-meta rounded-full px-3.5 py-1.5 text-[10px] tracking-[0.16em] uppercase transition ${
-              filterMode === 'bw'
-                ? 'bg-[#171514] text-[#f5f2f0]'
-                : 'text-[#6c6560] hover:text-[#171514]'
-            }`}
-          >
-            B&amp;W Film
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeFilterMode('color')}
-            className={`font-mono-meta rounded-full px-3.5 py-1.5 text-[10px] tracking-[0.16em] uppercase transition ${
-              filterMode === 'color'
-                ? 'bg-[#171514] text-[#f5f2f0]'
-                : 'text-[#6c6560] hover:text-[#171514]'
-            }`}
-          >
-            Color
-          </button>
+      {/* Studio Controls: Pose Count (1-1 to 4-4) & Layout Switcher (Person 1 Controls) */}
+      <div className="mt-5 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
+            <Layers className="h-3 w-3" />
+            Frames &amp; Strip Layout
+          </span>
+          <span className="font-mono-meta text-[9px] tracking-[0.14em] text-[#8b847e] uppercase">
+            {isPerson1 ? 'Person 1 Controls' : 'Set by Person 1'}
+          </span>
+        </div>
+
+        {/* 1-1 / 2-2 / 3-3 / 4-4 Selector */}
+        <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+          {[1, 2, 3, 4].map((count) => {
+            const selected = poseCount === count;
+            return (
+              <button
+                key={count}
+                type="button"
+                disabled={!isPerson1}
+                onClick={() => onChangePoseCount(count)}
+                className={`font-mono-meta rounded-lg py-2 text-[11px] font-medium tracking-[0.16em] uppercase transition ${
+                  selected
+                    ? 'bg-[#171514] text-[#f5f2f0] shadow-xs'
+                    : 'border border-[#171514]/12 bg-white/80 text-[#5c5651] hover:border-[#171514]/40 hover:text-[#171514]'
+                } disabled:cursor-default disabled:opacity-75`}
+              >
+                {count}–{count}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3 Layouts for selected Pose Count */}
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {availableLayouts.map((item) => {
+            const active = layoutId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={!isPerson1}
+                onClick={() => onChangeLayoutId(item.id)}
+                className={`rounded-lg border px-3 py-2 text-left transition ${
+                  active
+                    ? 'border-[#171514] bg-[#171514] text-[#f5f2f0]'
+                    : 'border-[#171514]/12 bg-white/80 text-[#171514] hover:border-[#171514]/40'
+                } disabled:cursor-default disabled:opacity-75`}
+              >
+                <p className="font-mono-meta text-[10px] font-medium tracking-[0.14em] uppercase">
+                  {item.label}
+                </p>
+                <p
+                  className={`mt-0.5 text-[10px] leading-tight ${
+                    active ? 'text-[#d6cfc9]' : 'text-[#7c756f]'
+                  }`}
+                >
+                  {item.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 6 Film Filters (Global Strip Filter + Per-Frame Info) */}
+      <div className="mt-4 rounded-xl border border-[#171514]/12 bg-white/65 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
+            <Palette className="h-3 w-3" />
+            Film Filter (Apply to All)
+          </span>
+          <span className="font-mono-meta text-[9px] tracking-[0.12em] text-[#8b847e] uppercase">
+            Tap filter tag on any photo to customize individually
+          </span>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {FILM_FILTERS.map((f) => {
+            const active = globalFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => onApplyGlobalFilter(f.id)}
+                className={`font-mono-meta rounded-full px-3 py-1.5 text-[10px] tracking-[0.14em] uppercase transition ${
+                  active
+                    ? 'bg-[#171514] text-[#f5f2f0]'
+                    : 'border border-[#171514]/15 bg-white/85 text-[#5c5651] hover:border-[#171514]/45 hover:text-[#171514]'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
