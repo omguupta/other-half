@@ -39,6 +39,10 @@ export default function App() {
   const [globalFilter, setGlobalFilter] = useState('bw');
   const [poseCount, setPoseCount] = useState(4);
   const [layoutId, setLayoutId] = useState('strip4x2');
+  const [aspectRatio, setAspectRatio] = useState('auto');
+  const [captionMode, setCaptionMode] = useState('single');
+  const [leftNote, setLeftNote] = useState('Thinking of you from miles away');
+  const [rightNote, setRightNote] = useState('Counting days until we meet');
 
   const [activeRole, setActiveRole] = useState('left');
   const [activeSlot, setActiveSlot] = useState(0);
@@ -80,6 +84,10 @@ export default function App() {
       setRightPhotos(nextRight);
       setPoseCount(nextCount);
       setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
+      setAspectRatio(session.aspectRatio || 'auto');
+      setCaptionMode(session.captionMode === 'dual' ? 'dual' : 'single');
+      if (session.leftNote !== undefined) setLeftNote(session.leftNote);
+      if (session.rightNote !== undefined) setRightNote(session.rightNote);
       setGlobalFilter(session.globalFilter || 'bw');
       setLeftFilters(session.leftFilters || ['bw', 'bw', 'bw', 'bw']);
       setRightFilters(session.rightFilters || ['bw', 'bw', 'bw', 'bw']);
@@ -151,14 +159,18 @@ export default function App() {
       if (activeRoleRef.current === 'left') {
         setRightPhotos(remote.rightPhotos);
         if (remote.rightFilters) setRightFilters(remote.rightFilters);
+        if (remote.rightNote !== undefined) setRightNote(remote.rightNote);
       } else {
         setLeftPhotos(remote.leftPhotos);
         if (remote.leftFilters) setLeftFilters(remote.leftFilters);
+        if (remote.leftNote !== undefined) setLeftNote(remote.leftNote);
         if (remote.poseCount) {
           setPoseCount(remote.poseCount);
           setActiveSlot((prev) => (prev >= remote.poseCount ? 0 : prev));
         }
         if (remote.layoutId) setLayoutId(remote.layoutId);
+        if (remote.aspectRatio) setAspectRatio(remote.aspectRatio);
+        if (remote.captionMode) setCaptionMode(remote.captionMode);
       }
     });
 
@@ -177,6 +189,10 @@ export default function App() {
         globalFilter,
         poseCount,
         layoutId,
+        aspectRatio,
+        captionMode,
+        leftNote,
+        rightNote,
         city1,
         city2,
         songTitle,
@@ -204,6 +220,10 @@ export default function App() {
       globalFilter,
       poseCount,
       layoutId,
+      aspectRatio,
+      captionMode,
+      leftNote,
+      rightNote,
       city1,
       city2,
       songTitle,
@@ -232,6 +252,10 @@ export default function App() {
     globalFilter,
     poseCount,
     layoutId,
+    aspectRatio,
+    captionMode,
+    leftNote,
+    rightNote,
     city1,
     city2,
     songTitle,
@@ -333,6 +357,16 @@ export default function App() {
     setLayoutId(nextLayout);
   };
 
+  const handleChangeAspectRatio = (nextRatio) => {
+    markDirty();
+    setAspectRatio(nextRatio);
+  };
+
+  const handleChangeCaptionMode = (nextMode) => {
+    markDirty();
+    setCaptionMode(nextMode);
+  };
+
   const handleApplyGlobalFilter = (nextFilter) => {
     markDirty();
     setGlobalFilter(nextFilter);
@@ -407,6 +441,10 @@ export default function App() {
     setGlobalFilter('bw');
     setPoseCount(4);
     setLayoutId('strip4x2');
+    setAspectRatio('auto');
+    setCaptionMode('single');
+    setLeftNote('Thinking of you from miles away');
+    setRightNote('Counting days until we meet');
     setActiveRole('left');
     setActiveSlot(0);
     setDateLabel(getTodayLabel());
@@ -428,6 +466,10 @@ export default function App() {
         globalFilter,
         poseCount,
         layoutId,
+        aspectRatio,
+        captionMode,
+        leftNote,
+        rightNote,
         city1,
         city2,
         songTitle,
@@ -437,12 +479,15 @@ export default function App() {
       const link = document.createElement('a');
       const slug1 = (city1 || 'city1').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const slug2 = (city2 || 'city2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      link.download = `other-half-${slug1}-${slug2}.png`;
+      const ratioTag = aspectRatio && aspectRatio !== 'auto' ? `-${aspectRatio.replace(':', 'x')}` : '';
+      link.download = `other-half-${slug1}-${slug2}${ratioTag}.png`;
       link.href = pngUrl;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast(`High-resolution ${poseCount}×2 PNG downloaded.`);
+      showToast(
+        `High-resolution ${aspectRatio === 'auto' ? `${poseCount}×2` : aspectRatio} PNG downloaded.`
+      );
     } catch {
       showToast('Could not export PNG. Please try again.');
     } finally {
@@ -455,10 +500,8 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#f5f2f0] text-[#171514]">
-      {/* Subtle archival film grain */}
       <div className="film-grain-overlay" aria-hidden="true" />
 
-      {/* Full-screen camera shutter flash overlay */}
       {flashId > 0 && (
         <div
           key={flashId}
@@ -479,7 +522,6 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Role Selector Pill */}
             <div className="inline-flex rounded-full border border-[#171514]/15 bg-white/70 p-0.5">
               <button
                 type="button"
@@ -527,7 +569,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Subtle Toast Banner */}
       {toast && (
         <div className="pointer-events-none fixed top-20 right-6 z-50 rounded-full bg-[#171514] px-5 py-2.5 text-xs tracking-wide text-[#f5f2f0] shadow-lg">
           {toast}
@@ -548,6 +589,10 @@ export default function App() {
               onChangeSlotFilter={handleChangeSlotFilter}
               poseCount={poseCount}
               layoutId={layoutId}
+              aspectRatio={aspectRatio}
+              captionMode={captionMode}
+              leftNote={leftNote}
+              rightNote={rightNote}
               activeRole={activeRole}
               activeSlot={activeSlot}
               onSelectSlot={setActiveSlot}
@@ -561,7 +606,7 @@ export default function App() {
             />
           </div>
 
-          {/* Right Column: Layouts, Filters, Song & Cities + Booth Camera + Partner Sync */}
+          {/* Right Column: Layouts, Ratios, Filters, Dual/Single Captions, Booth & Sync */}
           <div className="min-w-0">
             <EditorialDetails
               activeRole={activeRole}
@@ -569,6 +614,20 @@ export default function App() {
               onChangePoseCount={handleChangePoseCount}
               layoutId={layoutId}
               onChangeLayoutId={handleChangeLayoutId}
+              aspectRatio={aspectRatio}
+              onChangeAspectRatio={handleChangeAspectRatio}
+              captionMode={captionMode}
+              onChangeCaptionMode={handleChangeCaptionMode}
+              leftNote={leftNote}
+              rightNote={rightNote}
+              onChangeLeftNote={(val) => {
+                markDirty();
+                setLeftNote(val);
+              }}
+              onChangeRightNote={(val) => {
+                markDirty();
+                setRightNote(val);
+              }}
               city1={city1}
               city2={city2}
               onChangeCity1={(val) => {
