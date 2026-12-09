@@ -37,6 +37,7 @@ function parseStudioMeta(rawFilterMode) {
     layoutId: 'strip4x2',
     frameRatio: '4:5',
     collageRatio: 'auto',
+    frameTheme: 'none',
     showTitle: true,
     stripTitle: 'OTHER HALF',
     captionMode: 'single',
@@ -61,6 +62,7 @@ function parseStudioMeta(rawFilterMode) {
         layoutId: parsed.layoutId || getDefaultLayoutForCount(count),
         frameRatio: parsed.frameRatio || '4:5',
         collageRatio: parsed.collageRatio || parsed.aspectRatio || 'auto',
+        frameTheme: parsed.frameTheme || 'none',
         showTitle: parsed.showTitle !== undefined ? Boolean(parsed.showTitle) : true,
         stripTitle: parsed.stripTitle !== undefined ? parsed.stripTitle : 'OTHER HALF',
         captionMode: parsed.captionMode === 'dual' ? 'dual' : 'single',
@@ -99,6 +101,7 @@ function mapRowToSession(row) {
     layoutId: meta.layoutId,
     frameRatio: meta.frameRatio,
     collageRatio: meta.collageRatio,
+    frameTheme: meta.frameTheme,
     showTitle: meta.showTitle,
     stripTitle: meta.stripTitle,
     captionMode: meta.captionMode,
@@ -135,7 +138,7 @@ export async function saveSessionToSupabase(code, sessionState) {
   ]);
 
   const packedMeta = JSON.stringify({
-    v: 5,
+    v: 6,
     globalFilter: sessionState.globalFilter ?? 'bw',
     leftFilters: sessionState.leftFilters ?? ['bw', 'bw', 'bw', 'bw'],
     rightFilters: sessionState.rightFilters ?? ['bw', 'bw', 'bw', 'bw'],
@@ -143,6 +146,7 @@ export async function saveSessionToSupabase(code, sessionState) {
     layoutId: sessionState.layoutId ?? 'strip4x2',
     frameRatio: sessionState.frameRatio ?? '4:5',
     collageRatio: sessionState.collageRatio ?? 'auto',
+    frameTheme: sessionState.frameTheme ?? 'none',
     showTitle: sessionState.showTitle ?? true,
     stripTitle: sessionState.stripTitle ?? 'OTHER HALF',
     captionMode: sessionState.captionMode ?? 'single',
