@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: "Cormorant Garamond", Georgia, serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f5f2f0;
+    color: #171514;
+    overflow-x: hidden;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-meta {
+  font-family: var(--font-mono);
+}
+
+/* Subtle archival film grain overlay */
+.film-grain-overlay {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
+/* High-contrast B&W photobooth film look */
+.filter-bw {
+  filter: grayscale(100%) contrast(1.28) brightness(1.03);
+}
+
+.filter-color {
+  filter: contrast(1.04) saturate(1.06);
+}
+
+/* Strip archival paper shadow */
+.strip-shadow {
+  box-shadow:
+    0 1px 2px rgba(23, 21, 20, 0.04),
+    0 12px 32px -12px rgba(23, 21, 20, 0.14),
+    0 32px 64px -24px rgba(23, 21, 20, 0.12);
+}
+
+/* Camera flash animation */
+@keyframes shutterFlash {
+  0% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-shutter-flash {
+  animation: shutterFlash 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+.animate-countdown {
+  animation: pulseSoft 0.85s ease-in-out infinite;
+}
