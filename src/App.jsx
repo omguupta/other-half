@@ -39,7 +39,8 @@ export default function App() {
   const [globalFilter, setGlobalFilter] = useState('bw');
   const [poseCount, setPoseCount] = useState(4);
   const [layoutId, setLayoutId] = useState('strip4x2');
-  const [aspectRatio, setAspectRatio] = useState('auto');
+  const [frameRatio, setFrameRatio] = useState('4:5');
+  const [collageRatio, setCollageRatio] = useState('auto');
   const [captionMode, setCaptionMode] = useState('single');
   const [leftNote, setLeftNote] = useState('Thinking of you from miles away');
   const [rightNote, setRightNote] = useState('Counting days until we meet');
@@ -84,7 +85,8 @@ export default function App() {
       setRightPhotos(nextRight);
       setPoseCount(nextCount);
       setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
-      setAspectRatio(session.aspectRatio || 'auto');
+      setFrameRatio(session.frameRatio || '4:5');
+      setCollageRatio(session.collageRatio || 'auto');
       setCaptionMode(session.captionMode === 'dual' ? 'dual' : 'single');
       if (session.leftNote !== undefined) setLeftNote(session.leftNote);
       if (session.rightNote !== undefined) setRightNote(session.rightNote);
@@ -169,7 +171,8 @@ export default function App() {
           setActiveSlot((prev) => (prev >= remote.poseCount ? 0 : prev));
         }
         if (remote.layoutId) setLayoutId(remote.layoutId);
-        if (remote.aspectRatio) setAspectRatio(remote.aspectRatio);
+        if (remote.frameRatio) setFrameRatio(remote.frameRatio);
+        if (remote.collageRatio) setCollageRatio(remote.collageRatio);
         if (remote.captionMode) setCaptionMode(remote.captionMode);
       }
     });
@@ -189,7 +192,8 @@ export default function App() {
         globalFilter,
         poseCount,
         layoutId,
-        aspectRatio,
+        frameRatio,
+        collageRatio,
         captionMode,
         leftNote,
         rightNote,
@@ -220,7 +224,8 @@ export default function App() {
       globalFilter,
       poseCount,
       layoutId,
-      aspectRatio,
+      frameRatio,
+      collageRatio,
       captionMode,
       leftNote,
       rightNote,
@@ -252,7 +257,8 @@ export default function App() {
     globalFilter,
     poseCount,
     layoutId,
-    aspectRatio,
+    frameRatio,
+    collageRatio,
     captionMode,
     leftNote,
     rightNote,
@@ -357,9 +363,14 @@ export default function App() {
     setLayoutId(nextLayout);
   };
 
-  const handleChangeAspectRatio = (nextRatio) => {
+  const handleChangeFrameRatio = (nextFrameRatio) => {
     markDirty();
-    setAspectRatio(nextRatio);
+    setFrameRatio(nextFrameRatio);
+  };
+
+  const handleChangeCollageRatio = (nextCollageRatio) => {
+    markDirty();
+    setCollageRatio(nextCollageRatio);
   };
 
   const handleChangeCaptionMode = (nextMode) => {
@@ -441,7 +452,8 @@ export default function App() {
     setGlobalFilter('bw');
     setPoseCount(4);
     setLayoutId('strip4x2');
-    setAspectRatio('auto');
+    setFrameRatio('4:5');
+    setCollageRatio('auto');
     setCaptionMode('single');
     setLeftNote('Thinking of you from miles away');
     setRightNote('Counting days until we meet');
@@ -466,7 +478,8 @@ export default function App() {
         globalFilter,
         poseCount,
         layoutId,
-        aspectRatio,
+        frameRatio,
+        collageRatio,
         captionMode,
         leftNote,
         rightNote,
@@ -479,14 +492,15 @@ export default function App() {
       const link = document.createElement('a');
       const slug1 = (city1 || 'city1').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const slug2 = (city2 || 'city2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const ratioTag = aspectRatio && aspectRatio !== 'auto' ? `-${aspectRatio.replace(':', 'x')}` : '';
+      const ratioTag =
+        collageRatio && collageRatio !== 'auto' ? `-${collageRatio.replace(':', 'x')}` : '';
       link.download = `other-half-${slug1}-${slug2}${ratioTag}.png`;
       link.href = pngUrl;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       showToast(
-        `High-resolution ${aspectRatio === 'auto' ? `${poseCount}×2` : aspectRatio} PNG downloaded.`
+        `High-resolution ${collageRatio === 'auto' ? `${poseCount}×2` : collageRatio} PNG downloaded.`
       );
     } catch {
       showToast('Could not export PNG. Please try again.');
@@ -577,7 +591,7 @@ export default function App() {
 
       {/* Main Editorial Two-Column Studio */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[440px_1fr] lg:gap-12">
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[410px_1fr] lg:gap-14">
           {/* Left Column: Photobooth Strip + Per-Frame Filter Bar */}
           <div className="lg:sticky lg:top-8">
             <PhotoStrip
@@ -589,7 +603,8 @@ export default function App() {
               onChangeSlotFilter={handleChangeSlotFilter}
               poseCount={poseCount}
               layoutId={layoutId}
-              aspectRatio={aspectRatio}
+              frameRatio={frameRatio}
+              collageRatio={collageRatio}
               captionMode={captionMode}
               leftNote={leftNote}
               rightNote={rightNote}
@@ -606,7 +621,7 @@ export default function App() {
             />
           </div>
 
-          {/* Right Column: Layouts, Ratios, Filters, Dual/Single Captions, Booth & Sync */}
+          {/* Right Column: Layouts, Single & Collage Ratios, Filters, Captions, Booth & Sync */}
           <div className="min-w-0">
             <EditorialDetails
               activeRole={activeRole}
@@ -614,8 +629,10 @@ export default function App() {
               onChangePoseCount={handleChangePoseCount}
               layoutId={layoutId}
               onChangeLayoutId={handleChangeLayoutId}
-              aspectRatio={aspectRatio}
-              onChangeAspectRatio={handleChangeAspectRatio}
+              frameRatio={frameRatio}
+              onChangeFrameRatio={handleChangeFrameRatio}
+              collageRatio={collageRatio}
+              onChangeCollageRatio={handleChangeCollageRatio}
               captionMode={captionMode}
               onChangeCaptionMode={handleChangeCaptionMode}
               leftNote={leftNote}
@@ -656,8 +673,7 @@ export default function App() {
               activeRole={activeRole}
               activeSlot={activeSlot}
               poseCount={poseCount}
-              layoutId={layoutId}
-              aspectRatio={aspectRatio}
+              frameRatio={frameRatio}
               myPhotos={myPhotos}
               partnerPhotos={partnerPhotos}
               myFilters={myFilters}
