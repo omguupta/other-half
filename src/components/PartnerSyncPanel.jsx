@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertCircle,
   Check,
-  CloudCheck,
+  Cloud,
   Download,
   Link2,
   Loader2,
@@ -83,7 +83,7 @@ export function PartnerSyncPanel({
           )}
           {syncStatus === 'saved' && (
             <span className="inline-flex items-center gap-1 text-[#2f5e3b]">
-              <CloudCheck className="h-3.5 w-3.5" />
+              <Cloud className="h-3.5 w-3.5" />
               Live Synced
             </span>
           )}
