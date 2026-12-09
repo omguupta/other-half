@@ -34,13 +34,29 @@
   mix-blend-mode: multiply;
 }
 
-/* High-contrast B&W photobooth film look */
+/* 6 Editorial Photobooth Film Filters */
 .filter-bw {
   filter: grayscale(100%) contrast(1.28) brightness(1.03);
 }
 
 .filter-color {
   filter: contrast(1.04) saturate(1.06);
+}
+
+.filter-vintage {
+  filter: sepia(0.28) contrast(1.08) brightness(1.02) saturate(0.92);
+}
+
+.filter-kodak {
+  filter: sepia(0.18) saturate(1.32) contrast(1.12) brightness(1.03) hue-rotate(-6deg);
+}
+
+.filter-cool {
+  filter: saturate(0.86) contrast(1.1) brightness(1.02) hue-rotate(10deg);
+}
+
+.filter-noir {
+  filter: grayscale(100%) contrast(1.58) brightness(0.94);
 }
 
 /* Strip archival paper shadow */
