@@ -13,10 +13,33 @@ import {
 import { captureVideoFrame, getFilterCssClass } from '../utils/imageProcessing';
 import { playCountdownBeep, playShutterSound } from '../utils/audio';
 
+function getViewfinderAspectClass(aspectRatio, poseCount, layoutId) {
+  if (poseCount === 1 && layoutId === 'cinema') return 'aspect-[16/10]';
+  if (aspectRatio === '9:16') {
+    if (poseCount === 1) return 'aspect-[9/16]';
+    if (poseCount === 2) return 'aspect-[3/4]';
+    return 'aspect-[4/5]';
+  }
+  if (aspectRatio === '16:9') {
+    return poseCount >= 3 ? 'aspect-[16/10]' : 'aspect-[4/3]';
+  }
+  if (aspectRatio === '1:1') {
+    if (poseCount === 1) return 'aspect-[3/4]';
+    if (poseCount === 2) return 'aspect-[4/3]';
+    return 'aspect-[16/10]';
+  }
+  if (aspectRatio === '2:3') {
+    return poseCount === 1 ? 'aspect-[2/3]' : 'aspect-[4/5]';
+  }
+  return 'aspect-[4/5]';
+}
+
 export function CaptureBooth({
   activeRole,
   activeSlot,
   poseCount = 4,
+  layoutId = 'strip4x2',
+  aspectRatio = 'auto',
   myPhotos,
   partnerPhotos,
   myFilters,
@@ -39,6 +62,7 @@ export function CaptureBooth({
   const [isAutoRunning, setIsAutoRunning] = useState(false);
 
   const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
+  const viewfinderAspect = getViewfinderAspectClass(aspectRatio, poseCount, layoutId);
 
   const stopCamera = () => {
     cancelAutoRef.current = true;
@@ -219,8 +243,10 @@ export function CaptureBooth({
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-[240px_1fr] sm:items-stretch">
-        {/* Live 4:5 Viewfinder */}
-        <div className="relative aspect-[4/5] w-full max-w-[260px] justify-self-center overflow-hidden rounded-lg border border-[#171514]/15 bg-[#1a1817] sm:justify-self-start">
+        {/* Live Adaptive Viewfinder */}
+        <div
+          className={`relative ${viewfinderAspect} w-full max-w-[260px] justify-self-center overflow-hidden rounded-lg border border-[#171514]/15 bg-[#1a1817] transition-all duration-300 sm:justify-self-start`}
+        >
           <video
             ref={videoRef}
             playsInline
@@ -230,7 +256,6 @@ export function CaptureBooth({
             } ${cameraStatus === 'ready' ? 'opacity-100' : 'opacity-0'}`}
           />
 
-          {/* Camera On/Off Toggle inside Viewfinder */}
           <button
             type="button"
             onClick={toggleCamera}
@@ -255,7 +280,6 @@ export function CaptureBooth({
             )}
           </button>
 
-          {/* Subtle Editorial Viewfinder Frame Marks */}
           {cameraStatus === 'ready' && (
             <div className="pointer-events-none absolute inset-3 border border-white/15">
               <div className="font-mono-meta absolute top-2 left-2 rounded bg-[#171514]/55 px-2 py-0.5 text-[9px] tracking-[0.18em] text-white/90 uppercase">
@@ -264,7 +288,6 @@ export function CaptureBooth({
             </div>
           )}
 
-          {/* Partner Reference Picture-in-Picture when Person 2 is shooting */}
           {partnerReferencePhoto && cameraStatus === 'ready' && (
             <div className="pointer-events-none absolute right-2.5 bottom-2.5 w-14 overflow-hidden rounded border border-white/70 bg-white shadow-md">
               <img
@@ -278,7 +301,6 @@ export function CaptureBooth({
             </div>
           )}
 
-          {/* 3-2-1 Countdown Overlay */}
           {countdown !== null && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#171514]/35 backdrop-blur-[1px]">
               <span
@@ -293,7 +315,6 @@ export function CaptureBooth({
             </div>
           )}
 
-          {/* Camera Off / Fallback / Loading State */}
           {cameraStatus !== 'ready' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center text-[#ebe6e2]">
               {cameraStatus === 'off' ? (
@@ -391,7 +412,6 @@ export function CaptureBooth({
             </button>
           </div>
 
-          {/* Utility toggles + Tips */}
           <div className="space-y-3 rounded-lg bg-white/50 p-3.5 ring-1 ring-[#171514]/8">
             <div className="flex items-center justify-between gap-2">
               <button
