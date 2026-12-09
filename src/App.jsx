@@ -42,6 +42,7 @@ export default function App() {
   const [layoutId, setLayoutId] = useState('strip4x2');
   const [frameRatio, setFrameRatio] = useState('4:5');
   const [collageRatio, setCollageRatio] = useState('auto');
+  const [frameTheme, setFrameTheme] = useState('none');
   const [showTitle, setShowTitle] = useState(true);
   const [stripTitle, setStripTitle] = useState('OTHER HALF');
   const [captionMode, setCaptionMode] = useState('single');
@@ -60,7 +61,6 @@ export default function App() {
   );
   const [dateLabel, setDateLabel] = useState(() => getTodayLabel());
 
-  // Camera state managed at Studio level so live video renders directly inside PhotoStrip slots
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const cancelAutoRef = useRef(false);
@@ -80,7 +80,6 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState('idle');
   const [syncError, setSyncError] = useState('');
 
-  // Refs for fresh state during async saves, auto-sessions, and 3s sync polling
   const activeRoleRef = useRef(activeRole);
   activeRoleRef.current = activeRole;
   const leftPhotosRef = useRef(leftPhotos);
@@ -187,6 +186,7 @@ export default function App() {
       setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
       setFrameRatio(session.frameRatio || '4:5');
       setCollageRatio(session.collageRatio || 'auto');
+      setFrameTheme(session.frameTheme || 'none');
       setShowTitle(session.showTitle !== undefined ? Boolean(session.showTitle) : true);
       setStripTitle(session.stripTitle !== undefined ? session.stripTitle : 'OTHER HALF');
       setCaptionMode(session.captionMode === 'dual' ? 'dual' : 'single');
@@ -254,10 +254,8 @@ export default function App() {
     };
   }, [applyLoadedSession, showToast]);
 
-  // Apply incoming partner updates (works for both Realtime AND 3-second polling so retakes NEVER get missed)
   const applyRemotePartnerUpdate = useCallback((remote) => {
     if (!remote) return;
-    // Avoid overwriting local state while a local save is mid-flight (< 1.4s after user action)
     if (Date.now() - lastLocalMutationAtRef.current < 1400) return;
 
     if (activeRoleRef.current === 'left') {
@@ -299,6 +297,7 @@ export default function App() {
       if (remote.layoutId) setLayoutId(remote.layoutId);
       if (remote.frameRatio) setFrameRatio(remote.frameRatio);
       if (remote.collageRatio) setCollageRatio(remote.collageRatio);
+      if (remote.frameTheme) setFrameTheme(remote.frameTheme);
       if (remote.showTitle !== undefined) setShowTitle(remote.showTitle);
       if (remote.stripTitle !== undefined) setStripTitle(remote.stripTitle);
       if (remote.captionMode) setCaptionMode(remote.captionMode);
@@ -313,7 +312,6 @@ export default function App() {
     }
   }, [sessionCode, applyRemotePartnerUpdate]);
 
-  // Subscribe to Realtime + 3-second fallback sync poller so retakes always appear promptly
   useEffect(() => {
     if (!hydrated || !sessionCode) return;
 
@@ -357,6 +355,7 @@ export default function App() {
         layoutId,
         frameRatio,
         collageRatio,
+        frameTheme,
         showTitle,
         stripTitle,
         captionMode,
@@ -391,6 +390,7 @@ export default function App() {
       layoutId,
       frameRatio,
       collageRatio,
+      frameTheme,
       showTitle,
       stripTitle,
       captionMode,
@@ -423,6 +423,7 @@ export default function App() {
     layoutId,
     frameRatio,
     collageRatio,
+    frameTheme,
     showTitle,
     stripTitle,
     captionMode,
@@ -643,6 +644,11 @@ export default function App() {
     setCollageRatio(nextCollageRatio);
   };
 
+  const handleChangeFrameTheme = (nextTheme) => {
+    markDirty();
+    setFrameTheme(nextTheme);
+  };
+
   const handleChangeShowTitle = (nextShow) => {
     markDirty();
     setShowTitle(nextShow);
@@ -744,6 +750,7 @@ export default function App() {
     setLayoutId('strip4x2');
     setFrameRatio('4:5');
     setCollageRatio('auto');
+    setFrameTheme('none');
     setShowTitle(true);
     setStripTitle('OTHER HALF');
     setCaptionMode('single');
@@ -773,6 +780,7 @@ export default function App() {
         layoutId,
         frameRatio,
         collageRatio,
+        frameTheme,
         showTitle,
         stripTitle,
         captionMode,
@@ -818,7 +826,6 @@ export default function App() {
         />
       )}
 
-      {/* Minimal Editorial Header */}
       <header className="relative z-10 border-b border-[#171514]/10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
           <div className="flex items-baseline gap-3">
@@ -881,10 +888,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Editorial Two-Column Studio */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[440px_1fr] lg:gap-12">
-          {/* Left Column: Live In-Frame Camera Strip + Shutter/Align Controls + Filter Bar */}
           <div className="lg:sticky lg:top-8">
             <PhotoStrip
               leftPhotos={leftPhotos}
@@ -897,6 +902,7 @@ export default function App() {
               layoutId={layoutId}
               frameRatio={frameRatio}
               collageRatio={collageRatio}
+              frameTheme={frameTheme}
               showTitle={showTitle}
               stripTitle={stripTitle}
               captionMode={captionMode}
@@ -933,7 +939,6 @@ export default function App() {
             />
           </div>
 
-          {/* Right Column: Layouts, Ratios, Heading, Filters, Captions & Partner Sync */}
           <div className="min-w-0">
             <EditorialDetails
               activeRole={activeRole}
@@ -945,6 +950,8 @@ export default function App() {
               onChangeFrameRatio={handleChangeFrameRatio}
               collageRatio={collageRatio}
               onChangeCollageRatio={handleChangeCollageRatio}
+              frameTheme={frameTheme}
+              onChangeFrameTheme={handleChangeFrameTheme}
               showTitle={showTitle}
               onChangeShowTitle={handleChangeShowTitle}
               stripTitle={stripTitle}
