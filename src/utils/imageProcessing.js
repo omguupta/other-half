@@ -36,7 +36,6 @@ function drawCover(ctx, source, srcW, srcH, dx, dy, dW, dH, mirror = false) {
 
 /**
  * Captures the current webcam video element into a clean 4:5 color JPEG data URL.
- * Storing color allows non-destructive toggling between B&W and Color later.
  */
 export function captureVideoFrame(videoEl, { mirror = true } = {}) {
   if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
@@ -60,7 +59,7 @@ export function captureVideoFrame(videoEl, { mirror = true } = {}) {
     mirror
   );
 
-  return canvas.toDataURL('image/jpeg', 0.9);
+  return canvas.toDataURL('image/jpeg', 0.85);
 }
 
 /**
@@ -89,7 +88,7 @@ export function processUploadedImage(file) {
           FRAME_H,
           false
         );
-        resolve(canvas.toDataURL('image/jpeg', 0.9));
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
       };
       img.src = reader.result;
     };
@@ -98,28 +97,41 @@ export function processUploadedImage(file) {
 }
 
 /**
- * Compresses a photo data URL to ~480x600 JPEG (q=0.72) so all 8 frames
- * fit comfortably inside a Supabase `sessions` row while staying sharp.
+ * Compresses a photo data URL to 480x600 JPEG (q=0.75) for Supabase sync.
+ * Safe to pass directly into Array.prototype.map(compressForSupabase).
  */
-export function compressForSupabase(dataUrl, width = 480, height = 600, quality = 0.72) {
+export function compressForSupabase(dataUrl, options = {}) {
+  const { width = 480, height = 600, quality = 0.75 } =
+    typeof options === 'object' && options !== null ? options : {};
+
   return new Promise((resolve) => {
-    if (!dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length < 200) {
       resolve(null);
       return;
     }
-    // Avoid re-compressing frames that are already compact
-    if (dataUrl.length < 55000 && dataUrl.startsWith('data:image/jpeg')) {
+
+    if (dataUrl.length < 65000 && dataUrl.startsWith('data:image/jpeg')) {
       resolve(dataUrl);
       return;
     }
+
     const img = new Image();
     img.onload = () => {
+      if (!img.naturalWidth || !img.naturalHeight) {
+        resolve(dataUrl);
+        return;
+      }
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext('2d');
       drawCover(ctx, img, img.naturalWidth, img.naturalHeight, 0, 0, width, height, false);
-      resolve(canvas.toDataURL('image/jpeg', quality));
+      const compressed = canvas.toDataURL('image/jpeg', quality);
+      if (compressed && compressed.startsWith('data:image/') && compressed.length > 200) {
+        resolve(compressed);
+      } else {
+        resolve(dataUrl);
+      }
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
@@ -128,6 +140,10 @@ export function compressForSupabase(dataUrl, width = 480, height = 600, quality 
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
+    if (!src || src === 'data:,') {
+      reject(new Error('Empty image source'));
+      return;
+    }
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
@@ -146,11 +162,8 @@ function applyFilmGrade(ctx, x, y, w, h, filterMode) {
 
   if (filterMode === 'bw') {
     for (let i = 0; i < d.length; i += 4) {
-      // Classic panchromatic luminance weights
       let lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      // Subtle brightness lift + high-contrast film S-curve
       lum = ((lum / 255 - 0.5) * 1.32 + 0.52) * 255;
-      // Add ultra-fine archival grain
       const grain = (Math.random() - 0.5) * 8;
       const val = Math.max(0, Math.min(255, lum + grain));
       d[i] = val;
@@ -186,15 +199,14 @@ export async function exportStripPng({
     await document.fonts.ready;
   }
 
-  // High-res print-grade dimensions (approx 1640 x 2620 px)
   const marginX = 96;
   const marginTop = 96;
   const colGap = 36;
   const rowGap = 36;
   const cellW = 706;
-  const cellH = 882; // 4:5 ratio
+  const cellH = 882;
 
-  const stripW = marginX * 2 + cellW * 2 + colGap; // 1640
+  const stripW = marginX * 2 + cellW * 2 + colGap;
   const gridH = cellH * 4 + rowGap * 3;
   const footerH = 380;
   const stripH = marginTop + gridH + footerH;
@@ -204,11 +216,9 @@ export async function exportStripPng({
   canvas.height = stripH;
   const ctx = canvas.getContext('2d');
 
-  // Classic crisp archival white photobooth paper
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, stripW, stripH);
 
-  // Hairline outer edge for definition
   ctx.strokeStyle = '#e8e3df';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, stripW - 4, stripH - 4);
@@ -231,7 +241,6 @@ export async function exportStripPng({
           ctx.fillRect(dx, dy, cellW, cellH);
         }
       } else {
-        // Minimal editorial placeholder if a frame wasn't taken
         ctx.fillStyle = '#f3efec';
         ctx.fillRect(dx, dy, cellW, cellH);
         ctx.fillStyle = '#9a938d';
@@ -240,17 +249,14 @@ export async function exportStripPng({
         ctx.fillText(`POSE 0${row + 1}`, dx + cellW / 2, dy + cellH / 2);
       }
 
-      // Subtle inner frame hairline
       ctx.strokeStyle = 'rgba(23, 21, 20, 0.08)';
       ctx.lineWidth = 2;
       ctx.strokeRect(dx, dy, cellW, cellH);
     }
   }
 
-  // Editorial footer inside white strip border
   const footerStartY = marginTop + gridH + 74;
 
-  // Hairline rule
   ctx.strokeStyle = '#e6e0db';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -258,13 +264,11 @@ export async function exportStripPng({
   ctx.lineTo(stripW - marginX, marginTop + gridH + 34);
   ctx.stroke();
 
-  // Brand title
   ctx.fillStyle = '#171514';
   ctx.textAlign = 'center';
   ctx.font = '500 66px "Cormorant Garamond", Georgia, serif';
   ctx.fillText('OTHER HALF', stripW / 2, footerStartY + 34);
 
-  // 4 POSES · 1 SONG · 2 CITIES
   const c1 = (city1 || 'CITY ONE').trim().toUpperCase();
   const c2 = (city2 || 'CITY TWO').trim().toUpperCase();
   ctx.fillStyle = '#6f6964';
@@ -275,13 +279,11 @@ export async function exportStripPng({
     footerStartY + 96
   );
 
-  // Song lyric quote
   const lyricText = (songLyric || '').trim();
   if (lyricText) {
     ctx.fillStyle = '#2c2927';
     ctx.font = 'italic 400 36px "Cormorant Garamond", Georgia, serif';
     const quoted = lyricText.startsWith('“') ? lyricText : `“${lyricText}”`;
-    // Simple two-line wrap if long
     const maxLineW = stripW - marginX * 2 - 80;
     if (ctx.measureText(quoted).width <= maxLineW) {
       ctx.fillText(quoted, stripW / 2, footerStartY + 166);
@@ -301,7 +303,6 @@ export async function exportStripPng({
     }
   }
 
-  // Song title / artist caption
   if (songTitle && songTitle.trim()) {
     ctx.fillStyle = '#8b847e';
     ctx.font = '400 21px "IBM Plex Mono", monospace';
