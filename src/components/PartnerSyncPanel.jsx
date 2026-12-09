@@ -14,6 +14,7 @@ import {
 export function PartnerSyncPanel({
   sessionCode,
   activeRole,
+  poseCount = 4,
   leftCount,
   rightCount,
   syncStatus,
@@ -44,9 +45,10 @@ export function PartnerSyncPanel({
     }
   };
 
+  const targetTotal = poseCount * 2;
   const totalCount = leftCount + rightCount;
-  const leftComplete = leftCount === 4;
-  const bothComplete = leftCount === 4 && rightCount === 4;
+  const leftComplete = leftCount >= poseCount;
+  const bothComplete = leftCount >= poseCount && rightCount >= poseCount;
 
   return (
     <section className="space-y-4 pt-6">
@@ -106,10 +108,10 @@ export function PartnerSyncPanel({
             }`}
           >
             {bothComplete
-              ? '8 / 8 Complete'
+              ? `${targetTotal} / ${targetTotal} Complete`
               : leftComplete
                 ? 'Ready for Partner 2'
-                : `${totalCount} / 8 Poses`}
+                : `${totalCount} / ${targetTotal} Poses`}
           </span>
         </div>
 
@@ -122,11 +124,11 @@ export function PartnerSyncPanel({
         <p className="mt-2.5 text-xs leading-relaxed text-[#645e59]">
           {activeRole === 'left'
             ? leftComplete
-              ? 'Your 4 left poses are saved to Supabase. Send the invite link to your partner on any device so they can complete the right column.'
-              : 'Finish your 4 poses on the left, then copy the invite link so your partner can open it on their device and complete the right half.'
+              ? `Your ${poseCount === 1 ? 'pose is' : `${poseCount} poses are`} saved. Send the invite link to your partner so they can complete the right half in the same layout.`
+              : `Finish your ${poseCount === 1 ? 'pose' : `${poseCount} poses`} on the left, then copy the invite link so your partner can complete the right half.`
             : bothComplete
               ? 'Both halves are complete! Download your high-resolution strip below or share the finished link back.'
-              : 'You are completing the right half. Take or upload 4 poses to match your partner on the left.'}
+              : `You are completing the right half. Take or upload ${poseCount === 1 ? '1 pose' : `${poseCount} poses`} to match your partner on the left.`}
         </p>
 
         <div className="mt-3.5 flex flex-wrap gap-2">
@@ -176,8 +178,8 @@ export function PartnerSyncPanel({
         {isExporting
           ? 'Developing High-Res Strip...'
           : bothComplete
-            ? 'Download High-Res 4×2 PNG'
-            : `Download Strip PNG (${totalCount}/8 Poses)`}
+            ? `Download High-Res ${poseCount}×2 PNG`
+            : `Download Strip PNG (${totalCount}/${targetTotal} Poses)`}
       </button>
     </section>
   );
