@@ -57,7 +57,8 @@ export function PhotoStrip({
   const myFilters = activeRole === 'left' ? leftFilters : rightFilters;
   const activeSlotFilter = myFilters?.[activeSlot] || globalFilter || 'bw';
   const ratioMeta = ASPECT_RATIOS.find((r) => r.id === aspectRatio) || ASPECT_RATIOS[0];
-  const hasMatFrame = aspectRatio && aspectRatio !== 'auto' && Boolean(ratioMeta.cssAspect);
+  const isFixedRatio = Boolean(aspectRatio && aspectRatio !== 'auto' && ratioMeta.cssAspect);
+  const isWide = aspectRatio === '16:9';
 
   const renderSlot = (role, index, { aspectClass = 'aspect-[4/5]', topTag = null } = {}) => {
     const photo = role === 'left' ? leftPhotos[index] : rightPhotos[index];
@@ -69,6 +70,9 @@ export function PhotoStrip({
     const isMyColumn = activeRole === role;
     const isSelected = activeRole === role && activeSlot === index;
 
+    // When a fixed overall aspect ratio is active, slots stretch (h-full min-h-0) to fill the entire card
+    const sizingClass = isFixedRatio ? 'h-full min-h-0 w-full' : `${aspectClass} w-full`;
+
     return (
       <div
         key={`${role}-${index}`}
@@ -77,7 +81,7 @@ export function PhotoStrip({
             onSelectSlot(index);
           }
         }}
-        className={`group relative ${aspectClass} w-full overflow-hidden transition-all duration-300 ${
+        className={`group relative ${sizingClass} overflow-hidden transition-all duration-300 ${
           isDarkTheme ? 'bg-[#221f1d]' : 'bg-[#f1edea]'
         } ${isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
           isSelected
@@ -160,7 +164,7 @@ export function PhotoStrip({
               0{index + 1}
             </span>
             {isMyColumn ? (
-              <div className="mt-1.5 flex flex-col items-center gap-1.5">
+              <div className="mt-1 flex flex-col items-center gap-1">
                 <span
                   className={`text-[10px] font-medium tracking-wider uppercase ${
                     isDarkTheme ? 'text-[#c2bbb5]' : 'text-[#6e6761]'
@@ -197,10 +201,15 @@ export function PhotoStrip({
 
   const renderGridByLayout = () => {
     const rows = Array.from({ length: poseCount }, (_, i) => i);
+    const rowStyle = isFixedRatio ? { gridTemplateRows: `repeat(${poseCount}, minmax(0, 1fr))` } : undefined;
+    const fillHeight = isFixedRatio ? 'h-full min-h-0' : '';
 
     if (poseCount === 1 && activeLayout === 'cinema') {
       return (
-        <div className="space-y-3">
+        <div
+          className={`grid grid-cols-1 ${isWide ? 'gap-2' : 'gap-3'} ${fillHeight}`}
+          style={isFixedRatio ? { gridTemplateRows: 'repeat(2, minmax(0, 1fr))' } : undefined}
+        >
           {renderSlot('left', 0, {
             aspectClass: 'aspect-[16/10]',
             topTag: (city1 || 'PERSON 1').toUpperCase(),
@@ -215,7 +224,7 @@ export function PhotoStrip({
 
     if (poseCount === 2 && activeLayout === 'square') {
       return (
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className={`grid grid-cols-2 gap-2.5 ${fillHeight}`} style={rowStyle}>
           {rows.map((r) => (
             <React.Fragment key={r}>
               {renderSlot('left', r, { aspectClass: 'aspect-square' })}
@@ -228,11 +237,11 @@ export function PhotoStrip({
 
     if (poseCount === 2 && activeLayout === 'staggered') {
       return (
-        <div className="grid grid-cols-2 gap-2.5 pb-4">
-          <div className="space-y-2.5">
+        <div className={`grid grid-cols-2 gap-2.5 ${isFixedRatio ? 'h-full min-h-0 pb-1' : 'pb-4'}`}>
+          <div className={`grid gap-2.5 ${fillHeight}`} style={rowStyle}>
             {rows.map((r) => renderSlot('left', r, { aspectClass: 'aspect-[4/5]' }))}
           </div>
-          <div className="mt-6 space-y-2.5">
+          <div className={`${isWide ? 'mt-3' : 'mt-6'} grid gap-2.5 ${fillHeight}`} style={rowStyle}>
             {rows.map((r) => renderSlot('right', r, { aspectClass: 'aspect-[4/5]' }))}
           </div>
         </div>
@@ -240,18 +249,19 @@ export function PhotoStrip({
     }
 
     if (poseCount === 3 && activeLayout === 'hero3') {
+      const heroRowStyle = isFixedRatio ? { gridTemplateRows: '1.35fr 1fr' } : undefined;
       return (
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="space-y-2">
+        <div className={`grid grid-cols-2 gap-2.5 ${fillHeight}`}>
+          <div className={`grid gap-2 ${fillHeight}`} style={heroRowStyle}>
             {renderSlot('left', 0, { aspectClass: 'aspect-[4/5]' })}
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className={`grid grid-cols-2 gap-1.5 ${fillHeight}`}>
               {renderSlot('left', 1, { aspectClass: 'aspect-square' })}
               {renderSlot('left', 2, { aspectClass: 'aspect-square' })}
             </div>
           </div>
-          <div className="space-y-2">
+          <div className={`grid gap-2 ${fillHeight}`} style={heroRowStyle}>
             {renderSlot('right', 0, { aspectClass: 'aspect-[4/5]' })}
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className={`grid grid-cols-2 gap-1.5 ${fillHeight}`}>
               {renderSlot('right', 1, { aspectClass: 'aspect-square' })}
               {renderSlot('right', 2, { aspectClass: 'aspect-square' })}
             </div>
@@ -262,15 +272,15 @@ export function PhotoStrip({
 
     if (isTwin) {
       return (
-        <div className="relative grid grid-cols-2 gap-4">
+        <div className={`relative grid grid-cols-2 gap-4 ${fillHeight}`}>
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-[#171514]/25"
           />
-          <div className="space-y-2.5 bg-white p-2 shadow-xs ring-1 ring-[#171514]/8">
+          <div className={`grid gap-2 bg-white p-2 shadow-xs ring-1 ring-[#171514]/8 ${fillHeight}`} style={rowStyle}>
             {rows.map((r) => renderSlot('left', r, { aspectClass: 'aspect-[4/5]' }))}
           </div>
-          <div className="space-y-2.5 bg-white p-2 shadow-xs ring-1 ring-[#171514]/8">
+          <div className={`grid gap-2 bg-white p-2 shadow-xs ring-1 ring-[#171514]/8 ${fillHeight}`} style={rowStyle}>
             {rows.map((r) => renderSlot('right', r, { aspectClass: 'aspect-[4/5]' }))}
           </div>
         </div>
@@ -279,20 +289,24 @@ export function PhotoStrip({
 
     if (activeLayout === 'contact') {
       return (
-        <div className="grid grid-cols-2 gap-x-2.5 gap-y-3">
+        <div className={`grid grid-cols-2 gap-x-2.5 gap-y-2 ${fillHeight}`} style={rowStyle}>
           {rows.map((r) => (
             <React.Fragment key={r}>
-              <div>
-                <p className="font-mono-meta mb-1 text-[8px] tracking-widest text-[#9a938d]">
+              <div className={isFixedRatio ? 'flex min-h-0 flex-col' : ''}>
+                <p className="font-mono-meta mb-0.5 shrink-0 text-[8px] tracking-widest text-[#9a938d]">
                   0{r + 1}A
                 </p>
-                {renderSlot('left', r, { aspectClass: 'aspect-[4/5]' })}
+                <div className={isFixedRatio ? 'min-h-0 flex-1' : ''}>
+                  {renderSlot('left', r, { aspectClass: 'aspect-[4/5]' })}
+                </div>
               </div>
-              <div>
-                <p className="font-mono-meta mb-1 text-[8px] tracking-widest text-[#9a938d]">
+              <div className={isFixedRatio ? 'flex min-h-0 flex-col' : ''}>
+                <p className="font-mono-meta mb-0.5 shrink-0 text-[8px] tracking-widest text-[#9a938d]">
                   0{r + 1}B
                 </p>
-                {renderSlot('right', r, { aspectClass: 'aspect-[4/5]' })}
+                <div className={isFixedRatio ? 'min-h-0 flex-1' : ''}>
+                  {renderSlot('right', r, { aspectClass: 'aspect-[4/5]' })}
+                </div>
               </div>
             </React.Fragment>
           ))}
@@ -301,7 +315,10 @@ export function PhotoStrip({
     }
 
     return (
-      <div className={`grid grid-cols-2 ${activeLayout === 'postcard' ? 'gap-3.5' : 'gap-2.5'}`}>
+      <div
+        className={`grid grid-cols-2 ${activeLayout === 'postcard' ? 'gap-3.5' : 'gap-2.5'} ${fillHeight}`}
+        style={rowStyle}
+      >
         {rows.map((r) => (
           <React.Fragment key={r}>
             {renderSlot('left', r, { aspectClass: 'aspect-[4/5]' })}
@@ -313,148 +330,12 @@ export function PhotoStrip({
   };
 
   const containerStyle = isDarkTheme
-    ? 'border-[#2c2826] bg-[#171514] text-[#f5f2f0] px-6 pt-5 pb-6'
+    ? `border-[#2c2826] bg-[#171514] text-[#f5f2f0] ${isWide ? 'px-5 pt-3.5 pb-4' : 'px-6 pt-5 pb-6'}`
     : isTwin
-      ? 'border-[#dfd9d3] bg-[#efeae5] text-[#171514] px-4 pt-5 pb-6'
+      ? `border-[#dfd9d3] bg-[#efeae5] text-[#171514] ${isWide ? 'px-4 pt-3.5 pb-4' : 'px-4 pt-5 pb-6'}`
       : activeLayout === 'postcard'
-        ? 'border-[#e7e1dc] bg-white text-[#171514] px-7 pt-7 pb-8'
-        : 'border-[#e7e1dc] bg-white text-[#171514] px-5 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7';
-
-  const renderStripBody = (compactMode = false) => (
-    <div
-      className={`strip-shadow relative border transition-colors ${containerStyle} ${
-        compactMode ? 'w-[280px] origin-center scale-[0.72] sm:w-[300px] sm:scale-[0.76]' : 'w-full max-w-[390px]'
-      }`}
-    >
-      {/* 35mm Filmstrip Sprocket Holes */}
-      {activeLayout === 'filmstrip' && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-3 left-1.5 flex flex-col justify-between"
-          >
-            {Array.from({ length: 12 }).map((_, i) => (
-              <span key={i} className="h-2.5 w-1.5 rounded-[1px] bg-[#f5f2f0]/85" />
-            ))}
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-3 right-1.5 flex flex-col justify-between"
-          >
-            {Array.from({ length: 12 }).map((_, i) => (
-              <span key={i} className="h-2.5 w-1.5 rounded-[1px] bg-[#f5f2f0]/85" />
-            ))}
-          </div>
-        </>
-      )}
-
-      {/* Top micro-column labels */}
-      <div
-        className={`font-mono-meta mb-2.5 grid grid-cols-2 gap-2.5 text-[9px] tracking-[0.22em] uppercase ${
-          isDarkTheme ? 'text-[#a39c96]' : 'text-[#7e7771]'
-        }`}
-      >
-        <div className="flex items-center justify-between">
-          <span className="truncate">{city1 || 'CITY 01'}</span>
-          {activeRole === 'left' && (
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${isDarkTheme ? 'bg-[#f5f2f0]' : 'bg-[#171514]'}`}
-              title="Active column"
-            />
-          )}
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="truncate">{city2 || 'CITY 02'}</span>
-          {activeRole === 'right' && (
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${isDarkTheme ? 'bg-[#f5f2f0]' : 'bg-[#171514]'}`}
-              title="Active column"
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Dynamic Layout Frame Grid */}
-      {renderGridByLayout()}
-
-      {/* Classic Editorial Strip Footer */}
-      <div
-        className={`mt-5 border-t pt-4 text-center ${
-          isDarkTheme
-            ? 'border-white/15'
-            : isTwin
-              ? 'border-[#171514]/10 bg-white px-3 pb-3 shadow-xs'
-              : 'border-[#ebe6e2]'
-        }`}
-      >
-        <p
-          className={`font-editorial text-2xl font-medium tracking-[0.14em] ${
-            isDarkTheme ? 'text-[#f5f2f0]' : 'text-[#171514]'
-          }`}
-        >
-          OTHER HALF
-        </p>
-        <p
-          className={`font-mono-meta mt-1 text-[9px] tracking-[0.2em] uppercase ${
-            isDarkTheme ? 'text-[#a69f99]' : 'text-[#7c756f]'
-          }`}
-        >
-          {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {(city1 || 'CITY 1').toUpperCase()} ↔{' '}
-          {(city2 || 'CITY 2').toUpperCase()} · {dateLabel}
-        </p>
-
-        {captionMode === 'dual' ? (
-          <div
-            className={`mt-3 grid grid-cols-2 divide-x pt-1 text-center ${
-              isDarkTheme ? 'divide-white/15' : 'divide-[#e6e0db]'
-            }`}
-          >
-            <div className="px-2">
-              <p
-                className={`font-editorial line-clamp-3 text-[14px] leading-snug italic ${
-                  isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
-                }`}
-              >
-                {leftNote?.trim() ? `“${leftNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
-              </p>
-              <p className="font-mono-meta mt-1 text-[8px] tracking-[0.15em] text-[#98918b] uppercase">
-                — {city1 || 'P1'}
-              </p>
-            </div>
-            <div className="px-2">
-              <p
-                className={`font-editorial line-clamp-3 text-[14px] leading-snug italic ${
-                  isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
-                }`}
-              >
-                {rightNote?.trim() ? `“${rightNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
-              </p>
-              <p className="font-mono-meta mt-1 text-[8px] tracking-[0.15em] text-[#98918b] uppercase">
-                — {city2 || 'P2'}
-              </p>
-            </div>
-          </div>
-        ) : (
-          <>
-            {songLyric?.trim() && (
-              <p
-                className={`font-editorial mt-2.5 line-clamp-2 text-[15px] leading-snug italic ${
-                  isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
-                }`}
-              >
-                “{songLyric.replace(/^["“]|["”]$/g, '')}”
-              </p>
-            )}
-            {songTitle?.trim() && (
-              <p className="font-mono-meta mt-1.5 text-[9px] tracking-[0.15em] text-[#98918b] uppercase">
-                ♪ {songTitle}
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
+        ? `border-[#e7e1dc] bg-white text-[#171514] ${isWide ? 'px-6 pt-4 pb-4' : 'px-7 pt-7 pb-8'}`
+        : `border-[#e7e1dc] bg-white text-[#171514] ${isWide ? 'px-5 pt-3.5 pb-4' : 'px-5 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7'}`;
 
   return (
     <div className="flex flex-col items-center">
@@ -466,29 +347,149 @@ export function PhotoStrip({
         onChange={handleFileChange}
       />
 
-      {hasMatFrame ? (
+      {/* Full-Bleed Photobooth Strip shaped directly to chosen Aspect Ratio */}
+      <div
+        className={`strip-shadow relative w-full ${
+          isWide ? 'max-w-[440px]' : 'max-w-[390px]'
+        } border transition-all ${containerStyle} ${
+          isFixedRatio ? `${ratioMeta.cssAspect} flex flex-col justify-between overflow-hidden` : ''
+        }`}
+      >
+        {/* 35mm Filmstrip Sprocket Holes */}
+        {activeLayout === 'filmstrip' && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-3 left-1.5 flex flex-col justify-between"
+            >
+              {Array.from({ length: isWide ? 7 : 12 }).map((_, i) => (
+                <span key={i} className="h-2.5 w-1.5 rounded-[1px] bg-[#f5f2f0]/85" />
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-3 right-1.5 flex flex-col justify-between"
+            >
+              {Array.from({ length: isWide ? 7 : 12 }).map((_, i) => (
+                <span key={i} className="h-2.5 w-1.5 rounded-[1px] bg-[#f5f2f0]/85" />
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Top micro-column labels */}
         <div
-          className={`relative flex w-full max-w-[390px] ${ratioMeta.cssAspect} items-center justify-center overflow-hidden rounded-sm border p-3 transition-all ${
-            isDarkTheme
-              ? 'border-white/15 bg-[#100f0e]'
-              : 'border-[#dfd9d3] bg-[#efeae5]'
+          className={`font-mono-meta mb-2 grid shrink-0 grid-cols-2 gap-2.5 text-[9px] tracking-[0.22em] uppercase ${
+            isDarkTheme ? 'text-[#a39c96]' : 'text-[#7e7771]'
           }`}
         >
-          <span
-            className={`font-mono-meta pointer-events-none absolute top-2 right-2.5 z-20 rounded px-1.5 py-0.5 text-[8px] tracking-[0.16em] uppercase ${
-              isDarkTheme ? 'bg-white/10 text-[#b3aca6]' : 'bg-white/80 text-[#6d6660]'
+          <div className="flex items-center justify-between">
+            <span className="truncate">{city1 || 'CITY 01'}</span>
+            {activeRole === 'left' && (
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${isDarkTheme ? 'bg-[#f5f2f0]' : 'bg-[#171514]'}`}
+                title="Active column"
+              />
+            )}
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="truncate">{city2 || 'CITY 02'}</span>
+            {activeRole === 'right' && (
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${isDarkTheme ? 'bg-[#f5f2f0]' : 'bg-[#171514]'}`}
+                title="Active column"
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Dynamic Layout Frame Grid (expands to fill full strip height) */}
+        <div className={isFixedRatio ? 'min-h-0 flex-1' : ''}>{renderGridByLayout()}</div>
+
+        {/* Classic Editorial Strip Footer */}
+        <div
+          className={`shrink-0 border-t text-center ${isWide ? 'mt-2.5 pt-2' : 'mt-4 pt-3.5'} ${
+            isDarkTheme
+              ? 'border-white/15'
+              : isTwin
+                ? 'border-[#171514]/10 bg-white px-3 pb-2.5 shadow-xs'
+                : 'border-[#ebe6e2]'
+          }`}
+        >
+          <p
+            className={`font-editorial font-medium tracking-[0.14em] ${
+              isWide ? 'text-lg' : 'text-2xl'
+            } ${isDarkTheme ? 'text-[#f5f2f0]' : 'text-[#171514]'}`}
+          >
+            OTHER HALF
+          </p>
+          <p
+            className={`font-mono-meta mt-0.5 text-[8px] tracking-[0.2em] uppercase ${
+              isDarkTheme ? 'text-[#a69f99]' : 'text-[#7c756f]'
             }`}
           >
-            {ratioMeta.label} · {ratioMeta.desc}
-          </span>
-          {renderStripBody(true)}
+            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {(city1 || 'CITY 1').toUpperCase()} ↔{' '}
+            {(city2 || 'CITY 2').toUpperCase()} · {dateLabel}
+          </p>
+
+          {captionMode === 'dual' ? (
+            <div
+              className={`mt-2 grid grid-cols-2 divide-x text-center ${
+                isDarkTheme ? 'divide-white/15' : 'divide-[#e6e0db]'
+              }`}
+            >
+              <div className="px-2">
+                <p
+                  className={`font-editorial ${isWide ? 'line-clamp-1 text-[12px]' : 'line-clamp-2 text-[14px]'} leading-snug italic ${
+                    isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
+                  }`}
+                >
+                  {leftNote?.trim() ? `“${leftNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+                </p>
+                <p className="font-mono-meta mt-0.5 text-[7px] tracking-[0.15em] text-[#98918b] uppercase">
+                  — {city1 || 'P1'}
+                </p>
+              </div>
+              <div className="px-2">
+                <p
+                  className={`font-editorial ${isWide ? 'line-clamp-1 text-[12px]' : 'line-clamp-2 text-[14px]'} leading-snug italic ${
+                    isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
+                  }`}
+                >
+                  {rightNote?.trim() ? `“${rightNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+                </p>
+                <p className="font-mono-meta mt-0.5 text-[7px] tracking-[0.15em] text-[#98918b] uppercase">
+                  — {city2 || 'P2'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              {songLyric?.trim() && (
+                <p
+                  className={`font-editorial ${isWide ? 'mt-1 line-clamp-1 text-[13px]' : 'mt-2 line-clamp-2 text-[15px]'} leading-snug italic ${
+                    isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
+                  }`}
+                >
+                  “{songLyric.replace(/^["“]|["”]$/g, '')}”
+                </p>
+              )}
+              {songTitle?.trim() && (
+                <p className="font-mono-meta mt-1 text-[8px] tracking-[0.15em] text-[#98918b] uppercase">
+                  ♪ {songTitle}
+                </p>
+              )}
+            </>
+          )}
         </div>
-      ) : (
-        renderStripBody(false)
-      )}
+      </div>
 
       {/* Individual Frame Filter Picker Bar */}
-      <div className="mt-3.5 w-full max-w-[390px] rounded-xl border border-[#171514]/12 bg-white/75 px-3.5 py-2.5">
+      <div
+        className={`mt-3.5 w-full ${
+          isWide ? 'max-w-[440px]' : 'max-w-[390px]'
+        } rounded-xl border border-[#171514]/12 bg-white/75 px-3.5 py-2.5`}
+      >
         <div className="flex items-center justify-between">
           <span className="font-mono-meta text-[9px] tracking-[0.18em] text-[#6d6660] uppercase">
             Pose 0{activeSlot + 1} Filter ({activeRole === 'left' ? 'P1' : 'P2'})
