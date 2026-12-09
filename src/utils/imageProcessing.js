@@ -1,4 +1,4 @@
-// Canvas image capture, upload normalization, filters, layouts, and high-res PNG export
+// Canvas image capture, upload normalization, filters, layouts, aspect ratios, and high-res PNG export
 
 const FRAME_W = 720;
 const FRAME_H = 900; // Classic 4:5 editorial portrait frame
@@ -10,6 +10,15 @@ export const FILM_FILTERS = [
   { id: 'kodak', label: 'Kodak Gold', shortLabel: 'GOLD', cssClass: 'filter-kodak' },
   { id: 'cool', label: 'Cool Film', shortLabel: 'COOL', cssClass: 'filter-cool' },
   { id: 'noir', label: 'Noir', shortLabel: 'NOIR', cssClass: 'filter-noir' },
+];
+
+export const ASPECT_RATIOS = [
+  { id: 'auto', label: 'Auto Strip', desc: 'Classic', cssAspect: '' },
+  { id: '9:16', label: '9:16', desc: 'Story / Reel', cssAspect: 'aspect-[9/16]' },
+  { id: '4:5', label: '4:5', desc: 'IG Portrait', cssAspect: 'aspect-[4/5]' },
+  { id: '1:1', label: '1:1', desc: 'Square', cssAspect: 'aspect-square' },
+  { id: '2:3', label: '2:3', desc: 'Print 4×6', cssAspect: 'aspect-[2/3]' },
+  { id: '16:9', label: '16:9', desc: 'Wide', cssAspect: 'aspect-video' },
 ];
 
 export const LAYOUTS_BY_COUNT = {
@@ -53,9 +62,6 @@ export function getDefaultLayoutForCount(count) {
   return list[0].id;
 }
 
-/**
- * Draws an image/video source center-cropped (cover) into target rectangle.
- */
 function drawCover(ctx, source, srcW, srcH, dx, dy, dW, dH, mirror = false) {
   const srcRatio = srcW / srcH;
   const dstRatio = dW / dH;
@@ -201,9 +207,6 @@ function clamp255(v) {
   return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
-/**
- * Applies any of the 6 film grades directly to a frame's canvas pixels.
- */
 function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
   const imageData = ctx.getImageData(x, y, w, h);
   const d = imageData.data;
@@ -227,7 +230,6 @@ function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
       r = g = b = val;
     } else if (filterId === 'vintage') {
       const grain = (Math.random() - 0.5) * 7;
-      // Soft sepia + lifted creamy blacks
       const sr = r * 0.89 + g * 0.18 + b * 0.05 + 10;
       const sg = r * 0.08 + g * 0.88 + b * 0.06 + 6;
       const sb = r * 0.04 + g * 0.12 + b * 0.76 + 2;
@@ -237,7 +239,6 @@ function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
     } else if (filterId === 'kodak') {
       const grain = (Math.random() - 0.5) * 6;
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      // Warm golden boost + rich saturation
       r = lum + (r - lum) * 1.28 + 10;
       g = lum + (g - lum) * 1.24 + 4;
       b = lum + (b - lum) * 1.18 - 10;
@@ -247,7 +248,6 @@ function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
     } else if (filterId === 'cool') {
       const grain = (Math.random() - 0.5) * 6;
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      // Desaturated cool cyan/slate tone
       r = lum + (r - lum) * 0.84 - 5;
       g = lum + (g - lum) * 0.88 + 2;
       b = lum + (b - lum) * 0.94 + 11;
@@ -255,7 +255,6 @@ function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
       g = clamp255((g - 128) * 1.1 + 128 + grain);
       b = clamp255((b - 128) * 1.1 + 128 + grain);
     } else {
-      // 'color' (Original film balance)
       const grain = (Math.random() - 0.5) * 5;
       r = clamp255((r - 128) * 1.05 + 129 + grain);
       g = clamp255((g - 128) * 1.04 + 128 + grain);
@@ -270,8 +269,30 @@ function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
   ctx.putImageData(imageData, x, y);
 }
 
+function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines = [];
+  let current = '';
+
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word;
+    if (ctx.measureText(test).width <= maxWidth) {
+      current = test;
+    } else {
+      if (current) lines.push(current);
+      current = word;
+      if (lines.length === maxLines) break;
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+  return lines;
+}
+
 /**
- * Renders the photobooth strip to a high-resolution PNG matching the chosen pose count, layout, and per-photo filters.
+ * Renders the photobooth strip to a high-resolution PNG matching pose count, layout,
+ * per-photo filters, caption mode (single vs dual), and overall aspect ratio.
  */
 export async function exportStripPng({
   leftPhotos,
@@ -281,6 +302,10 @@ export async function exportStripPng({
   globalFilter = 'bw',
   poseCount = 4,
   layoutId = 'strip4x2',
+  aspectRatio = 'auto',
+  captionMode = 'single',
+  leftNote = '',
+  rightNote = '',
   city1,
   city2,
   songTitle,
@@ -305,7 +330,6 @@ export async function exportStripPng({
   const rowGap = layout === 'contact' ? 52 : 36;
   const colW = Math.floor((contentW - colGap) / 2);
 
-  // Build list of frame placements: { role, idx, x, y, w, h, label }
   const frames = [];
   let gridH = 0;
 
@@ -351,10 +375,8 @@ export async function exportStripPng({
     const subGap = 20;
     const subW = Math.floor((colW - subGap) / 2);
     const subH = Math.round(subW * 1.08);
-    // Hero row (idx 0)
     frames.push({ role: 'left', idx: 0, x: marginX, y: marginTop, w: colW, h: heroH });
     frames.push({ role: 'right', idx: 0, x: marginX + colW + colGap, y: marginTop, w: colW, h: heroH });
-    // Bottom duo (idx 1, 2)
     const subY = marginTop + heroH + 24;
     frames.push({ role: 'left', idx: 1, x: marginX, y: subY, w: subW, h: subH });
     frames.push({ role: 'left', idx: 2, x: marginX + subW + subGap, y: subY, w: subW, h: subH });
@@ -362,7 +384,6 @@ export async function exportStripPng({
     frames.push({ role: 'right', idx: 2, x: marginX + colW + colGap + subW + subGap, y: subY, w: subW, h: subH });
     gridH = heroH + 24 + subH;
   } else {
-    // Standard 2-column rows (1x2, 2x2, 3x2, 4x2, filmstrip, twin, contact)
     const cellH = Math.round(colW * 1.25);
     for (let r = 0; r < count; r++) {
       const y = marginTop + r * (cellH + rowGap);
@@ -388,7 +409,7 @@ export async function exportStripPng({
     gridH = cellH * count + rowGap * (count - 1);
   }
 
-  const footerH = 380;
+  const footerH = captionMode === 'dual' ? 430 : 380;
   const stripH = marginTop + gridH + footerH;
 
   const canvas = document.createElement('canvas');
@@ -403,12 +424,10 @@ export async function exportStripPng({
   } else if (isTwin) {
     ctx.fillStyle = '#ece7e2';
     ctx.fillRect(0, 0, stripW, stripH);
-    // Two separate white paper strips
     const pad = 28;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(marginX - pad, 44, colW + pad * 2, marginTop - 44 + gridH + 34);
     ctx.fillRect(marginX + colW + colGap - pad, 44, colW + pad * 2, marginTop - 44 + gridH + 34);
-    // Dashed cut line down center
     ctx.save();
     ctx.strokeStyle = '#b8b0a8';
     ctx.lineWidth = 3;
@@ -418,7 +437,6 @@ export async function exportStripPng({
     ctx.lineTo(stripW / 2, marginTop + gridH + 34);
     ctx.stroke();
     ctx.restore();
-    // Shared bottom editorial card
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(marginX - pad, marginTop + gridH + 54, contentW + pad * 2, footerH - 86);
   } else {
@@ -514,35 +532,121 @@ export async function exportStripPng({
     footerStartY + 96
   );
 
-  const lyricText = (songLyric || '').trim();
-  if (lyricText) {
+  if (captionMode === 'dual') {
+    // Side-by-side His & Hers notes under each column
+    const halfMaxW = colW - 36;
+    const leftCenterX = marginX + colW / 2;
+    const rightCenterX = marginX + colW + colGap + colW / 2;
+
+    // Vertical hairline divider between left & right notes
+    ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.14)' : '#e6e0db';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(stripW / 2, footerStartY + 130);
+    ctx.lineTo(stripW / 2, footerStartY + 266);
+    ctx.stroke();
+
     ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
-    ctx.font = 'italic 400 36px "Cormorant Garamond", Georgia, serif';
-    const quoted = lyricText.startsWith('“') ? lyricText : `“${lyricText}”`;
-    const maxLineW = stripW - marginX * 2 - 80;
-    if (ctx.measureText(quoted).width <= maxLineW) {
-      ctx.fillText(quoted, stripW / 2, footerStartY + 166);
-    } else {
-      const words = quoted.split(' ');
-      let line1 = '';
-      let line2 = '';
-      for (const word of words) {
-        if (ctx.measureText(line1 + ' ' + word).width <= maxLineW && !line2) {
-          line1 = line1 ? `${line1} ${word}` : word;
-        } else {
-          line2 = line2 ? `${line2} ${word}` : word;
-        }
+    ctx.font = 'italic 400 33px "Cormorant Garamond", Georgia, serif';
+    ctx.textAlign = 'center';
+
+    const cleanL = (leftNote || '').trim();
+    const cleanR = (rightNote || '').trim();
+
+    if (cleanL) {
+      const qL = cleanL.startsWith('“') ? cleanL : `“${cleanL}”`;
+      const linesL = wrapTextLines(ctx, qL, halfMaxW, 3);
+      linesL.forEach((line, idx) => {
+        ctx.fillText(line, leftCenterX, footerStartY + 164 + idx * 40);
+      });
+    }
+
+    if (cleanR) {
+      const qR = cleanR.startsWith('“') ? cleanR : `“${cleanR}”`;
+      const linesR = wrapTextLines(ctx, qR, halfMaxW, 3);
+      linesR.forEach((line, idx) => {
+        ctx.fillText(line, rightCenterX, footerStartY + 164 + idx * 40);
+      });
+    }
+
+    // Column attribution micro-labels
+    ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
+    ctx.font = '500 19px "IBM Plex Mono", monospace';
+    ctx.fillText(`— ${c1}`, leftCenterX, footerStartY + 294);
+    ctx.fillText(`— ${c2}`, rightCenterX, footerStartY + 294);
+  } else {
+    // Single shared song lyric + title
+    const lyricText = (songLyric || '').trim();
+    if (lyricText) {
+      ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
+      ctx.font = 'italic 400 36px "Cormorant Garamond", Georgia, serif';
+      const quoted = lyricText.startsWith('“') ? lyricText : `“${lyricText}”`;
+      const maxLineW = stripW - marginX * 2 - 80;
+      const lines = wrapTextLines(ctx, quoted, maxLineW, 2);
+      if (lines.length === 1) {
+        ctx.fillText(lines[0], stripW / 2, footerStartY + 166);
+      } else {
+        ctx.fillText(lines[0], stripW / 2, footerStartY + 154);
+        ctx.fillText(lines[1], stripW / 2, footerStartY + 198);
       }
-      ctx.fillText(line1, stripW / 2, footerStartY + 154);
-      ctx.fillText(line2, stripW / 2, footerStartY + 198);
+    }
+
+    if (songTitle && songTitle.trim()) {
+      ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
+      ctx.font = '400 21px "IBM Plex Mono", monospace';
+      ctx.fillText(`♪  ${songTitle.trim().toUpperCase()}`, stripW / 2, footerStartY + 252);
     }
   }
 
-  if (songTitle && songTitle.trim()) {
-    ctx.fillStyle = isDarkTheme ? '#9a938d' : '#8b847e';
-    ctx.font = '400 21px "IBM Plex Mono", monospace';
-    ctx.fillText(`♪  ${songTitle.trim().toUpperCase()}`, stripW / 2, footerStartY + 252);
+  // If user chose 'auto', export the exact strip canvas directly
+  if (!aspectRatio || aspectRatio === 'auto') {
+    return canvas.toDataURL('image/png');
   }
 
-  return canvas.toDataURL('image/png');
+  // Otherwise fit the strip proportionally onto an exact target aspect-ratio canvas (9:16, 4:5, 1:1, 2:3, 16:9)
+  const RATIO_DIMS = {
+    '9:16': { w: 1440, h: 2560 },
+    '4:5': { w: 1440, h: 1800 },
+    '1:1': { w: 1600, h: 1600 },
+    '2:3': { w: 1440, h: 2160 },
+    '16:9': { w: 1920, h: 1080 },
+  };
+
+  const target = RATIO_DIMS[aspectRatio];
+  if (!target) {
+    return canvas.toDataURL('image/png');
+  }
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = target.w;
+  outCanvas.height = target.h;
+  const outCtx = outCanvas.getContext('2d');
+
+  // Archival gallery mat background
+  outCtx.fillStyle = isDarkTheme ? '#100f0e' : '#f1ece7';
+  outCtx.fillRect(0, 0, target.w, target.h);
+
+  // Subtle inner gallery border
+  outCtx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(23,21,20,0.08)';
+  outCtx.lineWidth = 3;
+  outCtx.strokeRect(28, 28, target.w - 56, target.h - 56);
+
+  const pad = Math.round(Math.min(target.w, target.h) * 0.055);
+  const availW = target.w - pad * 2;
+  const availH = target.h - pad * 2;
+  const scale = Math.min(availW / canvas.width, availH / canvas.height);
+
+  const drawW = Math.round(canvas.width * scale);
+  const drawH = Math.round(canvas.height * scale);
+  const drawX = Math.round((target.w - drawW) / 2);
+  const drawY = Math.round((target.h - drawH) / 2);
+
+  outCtx.save();
+  outCtx.shadowColor = 'rgba(23, 21, 20, 0.16)';
+  outCtx.shadowBlur = 44;
+  outCtx.shadowOffsetY = 16;
+  outCtx.drawImage(canvas, drawX, drawY, drawW, drawH);
+  outCtx.restore();
+
+  return outCanvas.toDataURL('image/png');
 }
