@@ -41,6 +41,8 @@ export default function App() {
   const [layoutId, setLayoutId] = useState('strip4x2');
   const [frameRatio, setFrameRatio] = useState('4:5');
   const [collageRatio, setCollageRatio] = useState('auto');
+  const [showTitle, setShowTitle] = useState(true);
+  const [stripTitle, setStripTitle] = useState('OTHER HALF');
   const [captionMode, setCaptionMode] = useState('single');
   const [leftNote, setLeftNote] = useState('Thinking of you from miles away');
   const [rightNote, setRightNote] = useState('Counting days until we meet');
@@ -87,6 +89,8 @@ export default function App() {
       setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
       setFrameRatio(session.frameRatio || '4:5');
       setCollageRatio(session.collageRatio || 'auto');
+      setShowTitle(session.showTitle !== undefined ? Boolean(session.showTitle) : true);
+      setStripTitle(session.stripTitle !== undefined ? session.stripTitle : 'OTHER HALF');
       setCaptionMode(session.captionMode === 'dual' ? 'dual' : 'single');
       if (session.leftNote !== undefined) setLeftNote(session.leftNote);
       if (session.rightNote !== undefined) setRightNote(session.rightNote);
@@ -121,7 +125,6 @@ export default function App() {
     [showToast]
   );
 
-  // Hydrate incoming ?session=CODE from Supabase on initial mount
   useEffect(() => {
     let active = true;
     const incomingCode = getIncomingSessionCode();
@@ -152,7 +155,6 @@ export default function App() {
     };
   }, [applyLoadedSession, showToast]);
 
-  // Subscribe to live Supabase Realtime updates for the active session
   useEffect(() => {
     if (!hydrated || !sessionCode) return;
 
@@ -173,6 +175,8 @@ export default function App() {
         if (remote.layoutId) setLayoutId(remote.layoutId);
         if (remote.frameRatio) setFrameRatio(remote.frameRatio);
         if (remote.collageRatio) setCollageRatio(remote.collageRatio);
+        if (remote.showTitle !== undefined) setShowTitle(remote.showTitle);
+        if (remote.stripTitle !== undefined) setStripTitle(remote.stripTitle);
         if (remote.captionMode) setCaptionMode(remote.captionMode);
       }
     });
@@ -194,6 +198,8 @@ export default function App() {
         layoutId,
         frameRatio,
         collageRatio,
+        showTitle,
+        stripTitle,
         captionMode,
         leftNote,
         rightNote,
@@ -226,6 +232,8 @@ export default function App() {
       layoutId,
       frameRatio,
       collageRatio,
+      showTitle,
+      stripTitle,
       captionMode,
       leftNote,
       rightNote,
@@ -237,7 +245,6 @@ export default function App() {
     ]
   );
 
-  // Debounced auto-save to Supabase once user starts creating/editing
   useEffect(() => {
     if (!hydrated || !hasUnsavedActivity) return;
 
@@ -259,6 +266,8 @@ export default function App() {
     layoutId,
     frameRatio,
     collageRatio,
+    showTitle,
+    stripTitle,
     captionMode,
     leftNote,
     rightNote,
@@ -373,6 +382,16 @@ export default function App() {
     setCollageRatio(nextCollageRatio);
   };
 
+  const handleChangeShowTitle = (nextShow) => {
+    markDirty();
+    setShowTitle(nextShow);
+  };
+
+  const handleChangeStripTitle = (nextTitle) => {
+    markDirty();
+    setStripTitle(nextTitle);
+  };
+
   const handleChangeCaptionMode = (nextMode) => {
     markDirty();
     setCaptionMode(nextMode);
@@ -454,6 +473,8 @@ export default function App() {
     setLayoutId('strip4x2');
     setFrameRatio('4:5');
     setCollageRatio('auto');
+    setShowTitle(true);
+    setStripTitle('OTHER HALF');
     setCaptionMode('single');
     setLeftNote('Thinking of you from miles away');
     setRightNote('Counting days until we meet');
@@ -480,6 +501,8 @@ export default function App() {
         layoutId,
         frameRatio,
         collageRatio,
+        showTitle,
+        stripTitle,
         captionMode,
         leftNote,
         rightNote,
@@ -494,7 +517,7 @@ export default function App() {
       const slug2 = (city2 || 'city2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const ratioTag =
         collageRatio && collageRatio !== 'auto' ? `-${collageRatio.replace(':', 'x')}` : '';
-      link.download = `other-half-${slug1}-${slug2}${ratioTag}.png`;
+      link.download = `photobooth-${slug1}-${slug2}${ratioTag}.png`;
       link.href = pngUrl;
       document.body.appendChild(link);
       link.click();
@@ -529,9 +552,6 @@ export default function App() {
           <div className="flex items-baseline gap-3">
             <span className="font-editorial text-2xl font-medium tracking-[0.12em] text-[#171514]">
               OTHER HALF
-            </span>
-            <span className="font-mono-meta hidden text-[10px] tracking-[0.22em] text-[#7c756f] uppercase sm:inline">
-              LONG DISTANCE PHOTOBOOTH
             </span>
           </div>
 
@@ -591,7 +611,8 @@ export default function App() {
 
       {/* Main Editorial Two-Column Studio */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[440px_1fr] lg:gap-12">          {/* Left Column: Photobooth Strip + Per-Frame Filter Bar */}
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[440px_1fr] lg:gap-12">
+          {/* Left Column: Photobooth Strip + Per-Frame Filter Bar */}
           <div className="lg:sticky lg:top-8">
             <PhotoStrip
               leftPhotos={leftPhotos}
@@ -604,6 +625,8 @@ export default function App() {
               layoutId={layoutId}
               frameRatio={frameRatio}
               collageRatio={collageRatio}
+              showTitle={showTitle}
+              stripTitle={stripTitle}
               captionMode={captionMode}
               leftNote={leftNote}
               rightNote={rightNote}
@@ -620,7 +643,7 @@ export default function App() {
             />
           </div>
 
-          {/* Right Column: Layouts, Single & Collage Ratios, Filters, Captions, Booth & Sync */}
+          {/* Right Column: Layouts, Single & Collage Ratios, Title, Filters, Captions, Booth & Sync */}
           <div className="min-w-0">
             <EditorialDetails
               activeRole={activeRole}
@@ -632,6 +655,10 @@ export default function App() {
               onChangeFrameRatio={handleChangeFrameRatio}
               collageRatio={collageRatio}
               onChangeCollageRatio={handleChangeCollageRatio}
+              showTitle={showTitle}
+              onChangeShowTitle={handleChangeShowTitle}
+              stripTitle={stripTitle}
+              onChangeStripTitle={handleChangeStripTitle}
               captionMode={captionMode}
               onChangeCaptionMode={handleChangeCaptionMode}
               leftNote={leftNote}
