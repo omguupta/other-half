@@ -1,5 +1,9 @@
 // Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, frame themes, and high-res PNG export
-import { getFrameOverlayUrl } from './frameThemes';
+import {
+  DEFAULT_FRAME_HOLE,
+  detectFrameHoleRect,
+  getFrameOverlayUrl,
+} from './frameThemes';
 
 const FRAME_W = 960;
 const FRAME_H = 1280;
@@ -344,10 +348,16 @@ export async function exportStripPng({
   const hasTitle = Boolean(showTitle && cleanTitle);
 
   let overlayImg = null;
+  let hole = DEFAULT_FRAME_HOLE;
   const overlayUrl = getFrameOverlayUrl(frameTheme);
   if (overlayUrl) {
     try {
-      overlayImg = await loadImage(overlayUrl);
+      const [loadedOverlay, detectedHole] = await Promise.all([
+        loadImage(overlayUrl),
+        detectFrameHoleRect(overlayUrl),
+      ]);
+      overlayImg = loadedOverlay;
+      if (detectedHole) hole = detectedHole;
     } catch {
       overlayImg = null;
     }
@@ -660,22 +670,28 @@ export async function exportStripPng({
       ctx.fillText(frame.label, frame.x, frame.y - 8);
     }
 
+    // Fit photo precisely inside the frame's cutout window when an aesthetic frame is active
+    const px = overlayImg ? Math.round(frame.x + frame.w * hole.x) : frame.x;
+    const py = overlayImg ? Math.round(frame.y + frame.h * hole.y) : frame.y;
+    const pw = overlayImg ? Math.round(frame.w * hole.w) : frame.w;
+    const ph = overlayImg ? Math.round(frame.h * hole.h) : frame.h;
+
     if (photoSrc) {
       try {
         const img = await loadImage(photoSrc);
-        drawCover(ctx, img, img.naturalWidth, img.naturalHeight, frame.x, frame.y, frame.w, frame.h, false);
-        applyFilmGrade(ctx, frame.x, frame.y, frame.w, frame.h, filterId);
+        drawCover(ctx, img, img.naturalWidth, img.naturalHeight, px, py, pw, ph, false);
+        applyFilmGrade(ctx, px, py, pw, ph, filterId);
       } catch {
         ctx.fillStyle = isDarkTheme ? '#262321' : '#ece7e3';
-        ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+        ctx.fillRect(px, py, pw, ph);
       }
     } else {
       ctx.fillStyle = isDarkTheme ? '#221f1d' : '#f3efec';
-      ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+      ctx.fillRect(px, py, pw, ph);
       ctx.fillStyle = isDarkTheme ? '#7c756f' : '#9a938d';
       ctx.font = '500 20px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`POSE 0${frame.idx + 1}`, frame.x + frame.w / 2, frame.y + frame.h / 2);
+      ctx.fillText(`POSE 0${frame.idx + 1}`, px + pw / 2, py + ph / 2);
     }
 
     if (overlayImg) {
