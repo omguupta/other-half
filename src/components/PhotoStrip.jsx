@@ -1,5 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Camera, RotateCcw, Upload } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  Eye,
+  FlipHorizontal2,
+  Grid,
+  ImagePlus,
+  RefreshCw,
+  RotateCcw,
+  Square,
+  Upload,
+  Video,
+  VideoOff,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import {
   FILM_FILTERS,
   getCollageRatioMeta,
@@ -28,9 +43,28 @@ export function PhotoStrip({
   rightNote = '',
   activeRole,
   activeSlot,
+  retakingSlot,
   onSelectSlot,
+  onStartRetake,
+  onCancelRetake,
   onUploadSingleSlot,
-  onRetakeSlot,
+  onUploadMultiple,
+  // Live camera props rendered directly inside the active frame
+  videoRef,
+  streamRef,
+  cameraStatus,
+  cameraError,
+  mirrorCamera,
+  onToggleMirror,
+  soundEnabled,
+  onToggleSound,
+  countdown,
+  isAutoRunning,
+  onToggleCamera,
+  onStartCamera,
+  onAutoSession,
+  onSingleShot,
+  onCancelCapture,
   city1,
   city2,
   songTitle,
@@ -38,9 +72,27 @@ export function PhotoStrip({
   dateLabel,
 }) {
   const fileInputRef = useRef(null);
+  const batchInputRef = useRef(null);
   const pendingUploadTarget = useRef({ role: 'left', index: 0 });
   const gridViewportRef = useRef(null);
   const [cellDims, setCellDims] = useState(null);
+  const [showAlignGrid, setShowAlignGrid] = useState(true);
+  const [showPartnerGhost, setShowPartnerGhost] = useState(false);
+
+  const attachVideoRef = useCallback(
+    (el) => {
+      if (videoRef) {
+        videoRef.current = el;
+      }
+      if (el && streamRef?.current) {
+        if (el.srcObject !== streamRef.current) {
+          el.srcObject = streamRef.current;
+        }
+        el.play().catch(() => {});
+      }
+    },
+    [videoRef, streamRef]
+  );
 
   const triggerSlotUpload = (e, role, index) => {
     e.stopPropagation();
@@ -57,6 +109,14 @@ export function PhotoStrip({
     e.target.value = '';
   };
 
+  const handleBatchUpload = (e) => {
+    const files = Array.from(e.target.files || []).slice(0, poseCount);
+    if (files.length > 0) {
+      onUploadMultiple(files);
+    }
+    e.target.value = '';
+  };
+
   const activeLayout = layoutId || getDefaultLayoutForCount(poseCount);
   const frameMeta = getFrameRatioMeta(frameRatio);
   const collageMeta = getCollageRatioMeta(collageRatio);
@@ -64,10 +124,16 @@ export function PhotoStrip({
   const isWideCollage = collageRatio === '16:9';
   const isDarkTheme = activeLayout === 'filmstrip' || activeLayout === 'contact';
   const isTwin = activeLayout === 'twin';
+  const myPhotos = activeRole === 'left' ? leftPhotos : rightPhotos;
+  const partnerPhotos = activeRole === 'left' ? rightPhotos : leftPhotos;
   const myFilters = activeRole === 'left' ? leftFilters : rightFilters;
   const activeSlotFilter = myFilters?.[activeSlot] || globalFilter || 'bw';
   const cleanTitle = (stripTitle || '').trim();
   const hasTitle = Boolean(showTitle && cleanTitle);
+
+  const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
+  const filledCount = slotIndices.filter((i) => Boolean(myPhotos[i])).length;
+  const activePartnerRefPhoto = partnerPhotos?.[activeSlot] || null;
 
   const useHorizontalGrid =
     isWideCollage && poseCount >= 2 && activeLayout !== 'cinema' && activeLayout !== 'hero3';
@@ -170,19 +236,25 @@ export function PhotoStrip({
     const filterClass = getFilterCssClass(slotFilter);
     const isMyColumn = activeRole === role;
     const isSelected = activeRole === role && activeSlot === index;
+    const isLiveCameraSlot = isMyColumn && activeSlot === index && (!photo || retakingSlot === index);
     const aspectValue = overrideAspectValue || frameMeta.cssValue;
+    const ghostPhotoForSlot = partnerPhotos?.[index] || null;
 
     return (
       <div
         key={`${role}-${index}`}
         onClick={() => {
-          if (isMyColumn) {
+          if (isMyColumn && !isAutoRunning) {
             onSelectSlot(index);
           }
         }}
         style={{ aspectRatio: aspectValue }}
         className={`group relative w-full overflow-hidden transition-all duration-300 ${
-          isDarkTheme ? 'bg-[#221f1d]' : 'bg-[#f1edea]'
+          isLiveCameraSlot
+            ? 'bg-[#1a1817]'
+            : isDarkTheme
+              ? 'bg-[#221f1d]'
+              : 'bg-[#f1edea]'
         } ${isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
           isSelected
             ? isDarkTheme
@@ -193,13 +265,177 @@ export function PhotoStrip({
               : 'ring-1 ring-[#171514]/10'
         }`}
       >
-        {topTag && (
+        {topTag && !isLiveCameraSlot && (
           <span className="font-mono-meta pointer-events-none absolute top-1.5 left-1.5 z-10 rounded bg-[#171514]/65 px-1.5 py-0.5 text-[8px] tracking-widest text-white/90 uppercase">
             {topTag}
           </span>
         )}
 
-        {photo ? (
+        {isLiveCameraSlot ? (
+          /* LIVE WEBCAM PREVIEW DIRECTLY INSIDE THE EXACT TARGET COLLAGE FRAME */
+          <div className="relative h-full w-full">
+            <video
+              ref={attachVideoRef}
+              playsInline
+              muted
+              className={`h-full w-full object-cover transition-all duration-300 ${filterClass} ${
+                mirrorCamera ? '-scale-x-100' : ''
+              } ${cameraStatus === 'ready' ? 'opacity-100' : 'opacity-0'}`}
+            />
+
+            {/* Partner Ghost Overlay for Exact Distance & Pose Matching */}
+            {cameraStatus === 'ready' && showPartnerGhost && ghostPhotoForSlot && (
+              <img
+                src={ghostPhotoForSlot}
+                alt="Partner pose guide"
+                className={`pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen transition-opacity ${filterClass}`}
+              />
+            )}
+
+            {/* Eye-Level & Shoulder Distance Alignment Guide Lines */}
+            {cameraStatus === 'ready' && showAlignGrid && (
+              <div className="pointer-events-none absolute inset-0">
+                {/* Vertical center axis */}
+                <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/25" />
+                {/* Eye-line horizontal guide */}
+                <div className="absolute inset-x-0 top-[36%] flex items-center justify-end border-t border-dashed border-white/40 pr-1">
+                  <span className="font-mono-meta rounded bg-black/45 px-1 text-[6px] tracking-wider text-white/80 uppercase">
+                    Eyes
+                  </span>
+                </div>
+                {/* Shoulder-line horizontal guide */}
+                <div className="absolute inset-x-0 top-[72%] border-t border-dashed border-white/25" />
+              </div>
+            )}
+
+            {/* Top-left LIVE badge or Cancel Retake */}
+            <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-1">
+              <span className="font-mono-meta inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-widest text-white uppercase backdrop-blur-xs">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    cameraStatus === 'ready' ? 'animate-pulse bg-red-400' : 'bg-[#8e8781]'
+                  }`}
+                />
+                0{index + 1} LIVE
+              </span>
+              {retakingSlot === index && photo && (
+                <button
+                  type="button"
+                  title="Cancel retake and keep previous photo"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCancelRetake();
+                  }}
+                  className="font-mono-meta inline-flex items-center gap-0.5 rounded bg-white/90 px-1.5 py-0.5 text-[7px] font-medium tracking-wider text-[#171514] uppercase shadow-xs hover:bg-white"
+                >
+                  <X className="h-2.5 w-2.5" />
+                  Keep
+                </button>
+              )}
+            </div>
+
+            {/* Top-right Cam On/Off toggle */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCamera();
+              }}
+              title={
+                cameraStatus === 'ready' || cameraStatus === 'initializing'
+                  ? 'Turn camera off'
+                  : 'Turn camera on'
+              }
+              className="font-mono-meta absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase backdrop-blur-xs hover:bg-[#171514]"
+            >
+              {cameraStatus === 'ready' || cameraStatus === 'initializing' ? (
+                <Video className="h-2.5 w-2.5 text-emerald-400" />
+              ) : (
+                <VideoOff className="h-2.5 w-2.5 text-[#b3aca6]" />
+              )}
+            </button>
+
+            {/* Bottom-left Upload fallback inside live slot */}
+            <button
+              type="button"
+              onClick={(e) => triggerSlotUpload(e, role, index)}
+              title="Upload photo into this frame"
+              className="font-mono-meta absolute bottom-1.5 left-1.5 z-20 inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-wider text-white/90 uppercase backdrop-blur-xs hover:bg-[#171514]"
+            >
+              <Upload className="h-2.5 w-2.5" />
+              Upload
+            </button>
+
+            {/* Bottom-right Filter Cycle Tag */}
+            <button
+              type="button"
+              title="Tap to cycle filter"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChangeSlotFilter(role, index, getNextFilterId(slotFilter));
+              }}
+              className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded bg-[#171514]/75 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase hover:bg-[#171514]"
+            >
+              {getFilterShortLabel(slotFilter)}
+            </button>
+
+            {/* 3-2-1 Countdown Overlay directly inside the frame */}
+            {countdown !== null && (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#171514]/40 backdrop-blur-[1px]">
+                <span
+                  key={countdown}
+                  className="font-editorial animate-countdown text-5xl font-normal text-white drop-shadow-md sm:text-6xl"
+                >
+                  {countdown}
+                </span>
+              </div>
+            )}
+
+            {/* Camera Off / Error State inside frame */}
+            {cameraStatus !== 'ready' && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-2 text-center text-[#ebe6e2]">
+                {cameraStatus === 'off' ? (
+                  <>
+                    <VideoOff className="mb-1 h-4 w-4 text-[#9b948e]" />
+                    <p className="text-[9px] text-[#d7d0ca]">Camera off</p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStartCamera();
+                      }}
+                      className="font-mono-meta mt-1.5 rounded-full border border-white/25 bg-white/10 px-2 py-0.5 text-[8px] tracking-wider text-white uppercase hover:bg-white/20"
+                    >
+                      Turn On
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="mb-1 h-4 w-4 text-[#b3aca6]" />
+                    <p className="line-clamp-2 text-[9px] leading-tight text-[#d7d0ca]">
+                      {cameraStatus === 'initializing'
+                        ? 'Starting cam...'
+                        : cameraError || 'No camera'}
+                    </p>
+                    {cameraStatus === 'error' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onStartCamera();
+                        }}
+                        className="font-mono-meta mt-1.5 inline-flex items-center gap-1 rounded-full border border-white/25 px-2 py-0.5 text-[8px] tracking-wider text-white uppercase hover:bg-white/10"
+                      >
+                        <RefreshCw className="h-2.5 w-2.5" />
+                        Retry
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        ) : photo ? (
           <>
             <img
               src={photo}
@@ -208,24 +444,28 @@ export function PhotoStrip({
             />
 
             {isMyColumn && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#171514]/55 opacity-0 backdrop-blur-[1px] transition-opacity duration-200 group-hover:opacity-100">
+              <div
+                className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#171514]/50 backdrop-blur-[1px] transition-opacity duration-200 ${
+                  isSelected ? 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onRetakeSlot(index);
+                    onStartRetake(index);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[10px] font-medium tracking-wide text-[#171514] shadow-sm transition hover:bg-[#f5f2f0]"
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[9px] font-medium tracking-wide text-[#171514] shadow-sm transition hover:bg-[#f5f2f0]"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw className="h-2.5 w-2.5" />
                   Retake
                 </button>
                 <button
                   type="button"
                   onClick={(e) => triggerSlotUpload(e, role, index)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-[#171514]/70 px-3 py-1 text-[10px] font-medium tracking-wide text-white transition hover:bg-[#171514]"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/50 bg-[#171514]/75 px-2.5 py-1 text-[9px] font-medium tracking-wide text-white transition hover:bg-[#171514]"
                 >
-                  <Upload className="h-3 w-3" />
+                  <Upload className="h-2.5 w-2.5" />
                   Upload
                 </button>
               </div>
@@ -270,23 +510,20 @@ export function PhotoStrip({
                     isDarkTheme ? 'text-[#c2bbb5]' : 'text-[#6e6761]'
                   }`}
                 >
-                  {isSelected ? 'Ready' : 'Aim'}
+                  Tap to Aim
                 </span>
-                <div className="flex items-center gap-1 opacity-85 transition-opacity group-hover:opacity-100">
-                  <Camera className="h-3 w-3 text-[#7a736d]" />
-                  <button
-                    type="button"
-                    onClick={(e) => triggerSlotUpload(e, role, index)}
-                    title="Upload photo to this frame"
-                    className={`font-mono-meta rounded border px-1.5 py-0.5 text-[8px] transition ${
-                      isDarkTheme
-                        ? 'border-white/20 bg-white/10 text-white hover:bg-white/20'
-                        : 'border-[#171514]/15 bg-white/80 text-[#45403c] hover:border-[#171514]/40 hover:bg-white'
-                    }`}
-                  >
-                    Upload
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={(e) => triggerSlotUpload(e, role, index)}
+                  title="Upload photo to this frame"
+                  className={`font-mono-meta rounded border px-1.5 py-0.5 text-[8px] transition ${
+                    isDarkTheme
+                      ? 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                      : 'border-[#171514]/15 bg-white/80 text-[#45403c] hover:border-[#171514]/40 hover:bg-white'
+                  }`}
+                >
+                  Upload
+                </button>
               </div>
             ) : (
               <span className="mt-1 text-[9px] tracking-wide text-[#9a938d]">
@@ -474,8 +711,16 @@ export function PhotoStrip({
         className="hidden"
         onChange={handleFileChange}
       />
+      <input
+        ref={batchInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={handleBatchUpload}
+      />
 
-      {/* Overall Collage Card shaped directly via `style={{ aspectRatio }}` */}
+      {/* Overall Collage Card (Live camera runs directly inside the active frame) */}
       <div
         style={isFixedCollage ? { aspectRatio: collageMeta.cssValue } : undefined}
         className={`strip-shadow relative w-full ${
@@ -622,9 +867,117 @@ export function PhotoStrip({
         </div>
       </div>
 
-      {/* Individual Frame Filter Picker Bar */}
+      {/* Direct In-Strip Shutter & Alignment Controls Bar */}
       <div
         className={`mt-3.5 w-full ${
+          isWideCollage ? 'max-w-[440px]' : 'max-w-[390px]'
+        } rounded-xl border border-[#171514]/14 bg-white/85 p-3 shadow-xs`}
+      >
+        {isAutoRunning ? (
+          <button
+            type="button"
+            onClick={onCancelCapture}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#8c2d25] px-4 py-2.5 text-[11px] font-medium tracking-[0.14em] text-white uppercase transition hover:bg-[#73231d]"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+            Stop Countdown
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={cameraStatus !== 'ready'}
+              onClick={onSingleShot}
+              className="flex items-center justify-center gap-1.5 rounded-full bg-[#171514] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#f5f2f0] uppercase transition hover:bg-[#2d2927] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              Snap 0{activeSlot + 1} (3s)
+            </button>
+
+            <button
+              type="button"
+              disabled={cameraStatus !== 'ready'}
+              onClick={onAutoSession}
+              className="flex items-center justify-center gap-1.5 rounded-full border border-[#171514]/25 bg-[#f5f2f0] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#171514] uppercase transition hover:border-[#171514] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {filledCount === 0
+                ? `Auto ${poseCount}-Pose`
+                : filledCount < poseCount
+                  ? `Fill Left (${poseCount - filledCount})`
+                  : `Retake All ${poseCount}`}
+            </button>
+          </div>
+        )}
+
+        {/* Camera Alignment, Ghost Overlay, Mirror, Sound & Batch Upload */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#171514]/10 pt-2.5">
+          <button
+            type="button"
+            onClick={() => setShowAlignGrid((v) => !v)}
+            title="Show eye-level and shoulder distance guide lines"
+            className={`font-mono-meta inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] tracking-wider uppercase transition ${
+              showAlignGrid
+                ? 'bg-[#171514] text-[#f5f2f0]'
+                : 'bg-[#f5f2f0] text-[#5c5651] hover:text-[#171514]'
+            }`}
+          >
+            <Grid className="h-3 w-3" />
+            Align Grid
+          </button>
+
+          <button
+            type="button"
+            disabled={!activePartnerRefPhoto}
+            onClick={() => setShowPartnerGhost((v) => !v)}
+            title={
+              activePartnerRefPhoto
+                ? 'Overlay partner pose transparently to match distance & angle'
+                : 'Available once partner takes Pose 0' + (activeSlot + 1)
+            }
+            className={`font-mono-meta inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] tracking-wider uppercase transition disabled:opacity-35 ${
+              showPartnerGhost && activePartnerRefPhoto
+                ? 'bg-[#171514] text-[#f5f2f0]'
+                : 'bg-[#f5f2f0] text-[#5c5651] hover:text-[#171514]'
+            }`}
+          >
+            <Eye className="h-3 w-3" />
+            Ghost
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMirror}
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f5f2f0] px-2.5 py-1 text-[9px] tracking-wider text-[#5c5651] uppercase hover:text-[#171514]"
+          >
+            <FlipHorizontal2 className="h-3 w-3" />
+            {mirrorCamera ? 'Mirror' : 'Raw'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSound}
+            title="Toggle shutter sound"
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f5f2f0] px-2 py-1 text-[9px] text-[#5c5651] uppercase hover:text-[#171514]"
+          >
+            {soundEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+          </button>
+
+          <button
+            type="button"
+            disabled={isAutoRunning}
+            onClick={() => batchInputRef.current?.click()}
+            title="Upload multiple photos at once"
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f5f2f0] px-2.5 py-1 text-[9px] tracking-wider text-[#5c5651] uppercase hover:text-[#171514] disabled:opacity-40"
+          >
+            <ImagePlus className="h-3 w-3" />
+            Upload
+          </button>
+        </div>
+      </div>
+
+      {/* Individual Frame Filter Picker Bar */}
+      <div
+        className={`mt-2.5 w-full ${
           isWideCollage ? 'max-w-[440px]' : 'max-w-[390px]'
         } rounded-xl border border-[#171514]/12 bg-white/75 px-3.5 py-2.5`}
       >
