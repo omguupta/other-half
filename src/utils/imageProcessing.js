@@ -1,4 +1,4 @@
-]// Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, and high-res PNG export
+// Canvas image capture, upload normalization, filters, layouts, frame & collage ratios, and high-res PNG export
 
 const FRAME_W = 960;
 const FRAME_H = 1280; // High-res sensor frame for non-destructive ratio switching
