@@ -47,7 +47,7 @@ const builtFrames = Object.entries(themeModules)
 const URL_BY_ID = new Map(builtFrames.map((item) => [item.id, item.url]));
 const HOLE_CACHE = new Map();
 
-export const DEFAULT_FRAME_HOLE = { x: 0.08, y: 0.07, w: 0.84, h: 0.76 };
+export const DEFAULT_FRAME_HOLE = { x: 0.09, y: 0.07, w: 0.82, h: 0.72, natRatio: 0.78 };
 
 export const FRAME_THEMES = builtFrames;
 
@@ -70,7 +70,7 @@ export function getFrameOverlayUrl(frameThemeId) {
   return URL_BY_ID.get(frameThemeId) || null;
 }
 
-// Measures the transparent cutout window (normalized 0..1) so the outer frame wraps outside the full-size camera area
+// Flood-fills strictly from the center cutout so outer transparent margins never trick the detector
 export function detectFrameHoleRect(url) {
   if (!url) return Promise.resolve(null);
   if (HOLE_CACHE.has(url)) return Promise.resolve(HOLE_CACHE.get(url));
@@ -80,8 +80,12 @@ export function detectFrameHoleRect(url) {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const w = 120;
-        const h = 150;
+        const natW = img.naturalWidth || 600;
+        const natH = img.naturalHeight || 750;
+        const natRatio = natW / natH;
+
+        const w = 160;
+        const h = Math.max(80, Math.min(320, Math.round(w / natRatio)));
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
@@ -89,56 +93,102 @@ export function detectFrameHoleRect(url) {
         ctx.drawImage(img, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h).data;
 
-        let minX = w;
-        let minY = h;
-        let maxX = 0;
-        let maxY = 0;
-        let found = false;
+        const isTransparent = (px, py) => data[(py * w + px) * 4 + 3] < 45;
 
-        const startX = Math.floor(w * 0.04);
-        const endX = Math.ceil(w * 0.96);
-        const startY = Math.floor(h * 0.04);
-        const endY = Math.ceil(h * 0.96);
+        // Locate starting transparent pixel near the center photo window
+        let startX = Math.floor(w * 0.5);
+        let startY = Math.floor(h * 0.44);
+        if (!isTransparent(startX, startY)) {
+          let foundSeed = false;
+          for (let radius = 1; radius <= 22 && !foundSeed; radius++) {
+            for (let dy = -radius; dy <= radius && !foundSeed; dy++) {
+              for (let dx = -radius; dx <= radius; dx++) {
+                const nx = startX + dx;
+                const ny = startY + dy;
+                if (nx >= 0 && nx < w && ny >= 0 && ny < h && isTransparent(nx, ny)) {
+                  startX = nx;
+                  startY = ny;
+                  foundSeed = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!foundSeed) {
+            const fallback = { ...DEFAULT_FRAME_HOLE, natRatio };
+            HOLE_CACHE.set(url, fallback);
+            resolve(fallback);
+            return;
+          }
+        }
 
-        for (let y = startY; y < endY; y++) {
-          for (let x = startX; x < endX; x++) {
-            const alpha = data[(y * w + x) * 4 + 3];
-            if (alpha < 35) {
-              found = true;
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
+        // BFS flood-fill connected transparent region from center
+        const visited = new Uint8Array(w * h);
+        const queueX = new Int32Array(w * h);
+        const queueY = new Int32Array(w * h);
+        let head = 0;
+        let tail = 0;
+
+        visited[startY * w + startX] = 1;
+        queueX[tail] = startX;
+        queueY[tail] = startY;
+        tail++;
+
+        let minX = startX;
+        let maxX = startX;
+        let minY = startY;
+        let maxY = startY;
+
+        while (head < tail) {
+          const x = queueX[head];
+          const y = queueY[head];
+          head++;
+
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+
+          const neighbors = [
+            [x - 1, y],
+            [x + 1, y],
+            [x, y - 1],
+            [x, y + 1],
+          ];
+          for (let i = 0; i < 4; i++) {
+            const nx = neighbors[i][0];
+            const ny = neighbors[i][1];
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+            const idx = ny * w + nx;
+            if (!visited[idx] && isTransparent(nx, ny)) {
+              visited[idx] = 1;
+              queueX[tail] = nx;
+              queueY[tail] = ny;
+              tail++;
             }
           }
         }
 
-        if (!found) {
-          HOLE_CACHE.set(url, DEFAULT_FRAME_HOLE);
-          resolve(DEFAULT_FRAME_HOLE);
+        // If the frame is an open corner-sticker overlay (flood-fill reached all outer edges), keep generous border margin
+        const leakedToOuterEdge = minX <= 1 && maxX >= w - 2 && minY <= 1 && maxY >= h - 2;
+        if (leakedToOuterEdge) {
+          const openRect = { x: 0.06, y: 0.06, w: 0.88, h: 0.88, natRatio };
+          HOLE_CACHE.set(url, openRect);
+          resolve(openRect);
           return;
         }
 
-        const padX = 0.015;
-        const padY = 0.015;
-        let rx = Math.max(0.02, minX / w - padX);
-        let ry = Math.max(0.02, minY / h - padY);
-        let rw = Math.min(1 - rx - 0.02, (maxX - minX + 1) / w + padX * 2);
-        let rh = Math.min(1 - ry - 0.02, (maxY - minY + 1) / h + padY * 2);
+        // Add subtle 1% bleed so photo edges tuck neatly under the polaroid inner border
+        const rx = Math.max(0.02, minX / w - 0.01);
+        const ry = Math.max(0.02, minY / h - 0.01);
+        const rw = Math.min(0.96 - rx, (maxX - minX + 1) / w + 0.02);
+        const rh = Math.min(0.96 - ry, (maxY - minY + 1) / h + 0.02);
 
-        // Clamp hole bounds so outer border stays proportional and never shrinks the camera viewport
-        if (rw < 0.62 || rh < 0.58) {
-          HOLE_CACHE.set(url, DEFAULT_FRAME_HOLE);
-          resolve(DEFAULT_FRAME_HOLE);
-          return;
-        }
+        const rect =
+          rw >= 0.3 && rh >= 0.3
+            ? { x: rx, y: ry, w: rw, h: rh, natRatio }
+            : { ...DEFAULT_FRAME_HOLE, natRatio };
 
-        rx = Math.min(rx, 0.19);
-        ry = Math.min(ry, 0.18);
-        rw = Math.max(0.62, Math.min(rw, 1 - rx - 0.02));
-        rh = Math.max(0.58, Math.min(rh, 1 - ry - 0.02));
-
-        const rect = { x: rx, y: ry, w: rw, h: rh };
         HOLE_CACHE.set(url, rect);
         resolve(rect);
       } catch {
