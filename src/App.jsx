@@ -40,7 +40,6 @@ function getTodayLabel() {
 }
 
 export default function App() {
-  // Editorial stage: 'intro' -> 'waiting' -> 'ready' -> 'capturing' -> 'dispensing'
   const [boothStage, setBoothStage] = useState(() =>
     getIncomingSessionCode() ? 'waiting' : 'intro'
   );
@@ -462,7 +461,6 @@ export default function App() {
         if (!ok || cancelAutoRef.current) break;
 
         if (i < queue.length - 1) {
-          // Advance kinetic lyric mid-transition just like the video
           const midCueIdx = Math.min(cues.length - 1, i + 1);
           setActiveLyricCue(cues[midCueIdx]);
           await sleep(750);
@@ -483,7 +481,6 @@ export default function App() {
     [getCuesForCurrentSong, poseCount, runSingleCountdownAndSnap, soundEnabled, partnerOnline]
   );
 
-  // Triggered when EITHER partner presses START! in live room
   const executeCoCaptureEvent = useCallback(
     async (payload) => {
       if (!payload?.eventId) return;
@@ -859,7 +856,7 @@ export default function App() {
 
       {/* Minimal Top Bar */}
       <header className="relative z-10">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-10">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
           <button
             type="button"
             onClick={() => setBoothStage('intro')}
@@ -896,22 +893,22 @@ export default function App() {
         </div>
       )}
 
-      {/* 3-COLUMN EDITORIAL PHOTOBOOTH STAGE (Matches Reference Video Layout) */}
-      <main className="relative z-10 mx-auto flex min-h-[calc(100vh-76px)] max-w-6xl items-center px-6 py-6 sm:px-10">
-        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[290px_1fr_290px] lg:gap-8">
-          {/* LEFT COLUMN: Dynamic Editorial Prompt & Single Primary CTA */}
-          <div className="order-1">
+      {/* Responsive Booth Stage: Keeps Live Strip Pinned Side-by-Side even on Half-Screen Windows */}
+      <main className="relative z-10 mx-auto max-w-6xl px-5 py-4 sm:px-8 sm:py-6">
+        <div className="grid w-full grid-cols-1 items-start gap-8 sm:grid-cols-[260px_1fr] lg:grid-cols-[270px_1fr_290px] lg:gap-8">
+          {/* EDITORIAL PROMPT */}
+          <div className="order-1 sm:col-start-2 lg:col-start-1 lg:sticky lg:top-6">
             {boothStage === 'intro' && (
               <div key="stage-intro" className="animate-stage-in">
                 <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
                   {totalPosesLabel}
                   <br />
                   1 SONG
                   <br />
                   TOGETHER
                 </h1>
-                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
                   Take {poseCount} photos together from anywhere in the world. Share a link with
                   your other half, strike your poses live, and take home matching photo strips.
                 </p>
@@ -919,13 +916,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleStartTheBooth}
-                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
                 >
                   START THE BOOTH
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
 
-                <div className="mt-3">
+                <div className="mt-2.5">
                   <button
                     type="button"
                     onClick={() => runFullBoothSequence(true)}
@@ -940,12 +937,12 @@ export default function App() {
             {boothStage === 'waiting' && (
               <div key="stage-waiting" className="animate-stage-in">
                 <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
                   WAITING
                   <br />
                   FOR THEM
                 </h1>
-                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
                   Send this link to your other half. Keep this page open — as soon as they open
                   it, their face appears next to yours.
                 </p>
@@ -953,7 +950,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
-                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
                 >
                   {copiedLink ? (
                     <>
@@ -968,7 +965,6 @@ export default function App() {
                   )}
                 </button>
 
-                {/* Copyable Link Pill */}
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
@@ -978,12 +974,12 @@ export default function App() {
                   <Copy className="h-3 w-3 shrink-0" />
                 </button>
 
-                <p className="font-mono-meta mt-3 inline-flex items-center gap-1.5 text-[9px] text-[#7c756f]">
+                <p className="font-mono-meta mt-2.5 inline-flex items-center gap-1.5 text-[9px] text-[#7c756f]">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
                   waiting for your other half to open the link...
                 </p>
 
-                <div className="mt-4 border-t border-[#181615]/10 pt-3">
+                <div className="mt-3 border-t border-[#181615]/10 pt-2.5">
                   <button
                     type="button"
                     onClick={() => runFullBoothSequence(true)}
@@ -998,12 +994,12 @@ export default function App() {
             {boothStage === 'ready' && (
               <div key="stage-ready" className="animate-stage-in">
                 <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
                   YOU&apos;RE
                   <br />
                   BOTH HERE
                 </h1>
-                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
                   Line up your poses together. When you&apos;re ready, either of you can press
                   start and the song plays for both of you.
                 </p>
@@ -1012,12 +1008,12 @@ export default function App() {
                   type="button"
                   disabled={cameraStatus !== 'ready'}
                   onClick={handleStartTogetherSession}
-                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-6 py-3 text-[10px] font-medium tracking-[0.18em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-40"
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-6 py-3 text-[10px] font-medium tracking-[0.18em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-40"
                 >
                   START!
                 </button>
 
-                <p className="font-mono-meta mt-3 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
+                <p className="font-mono-meta mt-2.5 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
                   {rtcStatus === 'connected' ? 'connected · live cameras synced' : 'connected'}
                 </p>
@@ -1027,12 +1023,12 @@ export default function App() {
             {boothStage === 'capturing' && (
               <div key="stage-capturing" className="animate-stage-in">
                 <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
                   {totalPosesLabel}
                   <br />
                   TOGETHER
                 </h1>
-                <p className="font-mono-meta mt-4 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
+                <p className="font-mono-meta mt-3 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
                   pose 0{activeSlot + 1} of 0{poseCount}
                 </p>
@@ -1042,28 +1038,28 @@ export default function App() {
             {boothStage === 'dispensing' && (
               <div key="stage-dispensing" className="animate-stage-in">
                 <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
                   UR
                   <br />
                   STRIPS
                 </h1>
-                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
                   Fresh out of the booth. Download your high-res strip or tweak the film, frame,
-                  and notes on the right.
+                  and notes below.
                 </p>
 
                 <button
                   type="button"
                   disabled={isExporting}
                   onClick={handleDownloadPng}
-                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] disabled:opacity-50"
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   {isExporting ? 'DEVELOPING...' : 'DOWNLOAD PNG'}
                 </button>
 
                 {!partnerOnline && (
-                  <div className="mt-3">
+                  <div className="mt-2.5">
                     <button
                       type="button"
                       onClick={handleCopyShareLink}
@@ -1078,8 +1074,11 @@ export default function App() {
             )}
           </div>
 
-          {/* CENTER COLUMN: Twin Strips Live View OR Physical Metallic Dispenser Slot */}
-          <div className="order-2 flex justify-center">
+          {/* STICKY LIVE PHOTO STRIP / DISPENSER PREVIEW (Always visible while picking frames!) */}
+          <div
+            id="live-strip-preview"
+            className="order-2 flex justify-center sm:col-start-1 sm:row-start-1 sm:row-span-2 sm:sticky sm:top-5 lg:col-start-2 lg:row-span-1 lg:top-6"
+          >
             {boothStage === 'dispensing' ? (
               <DispenserStage
                 leftPhotos={leftPhotos}
@@ -1165,8 +1164,8 @@ export default function App() {
             )}
           </div>
 
-          {/* RIGHT COLUMN: Giant Kinetic Lyrics During Capture OR Clean Booth Console */}
-          <div className="order-3">
+          {/* KINETIC LYRICS OR BOOTH CONSOLE & FRAME PICKER */}
+          <div className="order-3 sm:col-start-2 lg:col-start-3">
             <EditorialDetails
               isCapturingLive={boothStage === 'capturing'}
               activeLyricCue={activeLyricCue}
@@ -1203,10 +1202,16 @@ export default function App() {
                 markDirty();
                 setCollageRatio(val);
               }}
-              frameTheme={frameTheme}
+              frameTheme={(val) => val}
+              frameThemeValue={frameTheme}
               onChangeFrameTheme={(val) => {
                 markDirty();
                 setFrameTheme(val);
+                if (typeof window !== 'undefined' && window.innerWidth < 640) {
+                  document
+                    .getElementById('live-strip-preview')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
               }}
               showTitle={showTitle}
               onChangeShowTitle={(val) => {
