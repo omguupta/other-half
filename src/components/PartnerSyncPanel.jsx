@@ -6,6 +6,7 @@ import {
   Download,
   Link2,
   Loader2,
+  Radio,
   RefreshCw,
   Users,
 } from 'lucide-react';
@@ -16,6 +17,9 @@ export function PartnerSyncPanel({
   poseCount = 4,
   leftCount,
   rightCount,
+  partnerOnline = false,
+  rtcStatus = 'waiting',
+  onReconnectLive,
   syncStatus,
   syncError,
   onCopyShareLink,
@@ -58,7 +62,7 @@ export function PartnerSyncPanel({
 
   return (
     <section className="pt-6">
-      {/* Live Session Code & Cloud Sync Status */}
+      {/* Live Session Code & WebRTC + Cloud Sync Status */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#171514]/12 bg-white/75 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className="font-mono-meta text-[9px] tracking-[0.18em] text-[#7c756f] uppercase">
@@ -75,6 +79,13 @@ export function PartnerSyncPanel({
         </div>
 
         <div className="font-mono-meta flex items-center gap-2 text-[9px] tracking-[0.14em] uppercase">
+          {partnerOnline && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/10 px-2 py-0.5 text-[#1f4d36]">
+              <Radio className="h-3 w-3 animate-pulse" />
+              {rtcStatus === 'connected' ? 'Live Video On' : 'Partner Joined'}
+            </span>
+          )}
+
           {syncStatus === 'saving' && (
             <span className="inline-flex items-center gap-1 text-[#7c756f]">
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -84,7 +95,7 @@ export function PartnerSyncPanel({
           {syncStatus === 'saved' && (
             <span className="inline-flex items-center gap-1 text-[#2f5e3b]">
               <Cloud className="h-3.5 w-3.5" />
-              Live Synced
+              Synced
             </span>
           )}
           {syncStatus === 'error' && (
@@ -93,13 +104,18 @@ export function PartnerSyncPanel({
               Sync Error
             </span>
           )}
-          {syncStatus === 'idle' && <span className="text-[#8e8781]">Auto-Sync On</span>}
+          {syncStatus === 'idle' && !partnerOnline && (
+            <span className="text-[#8e8781]">Auto-Sync On</span>
+          )}
 
           {onManualSync && (
             <button
               type="button"
-              onClick={handleRefreshClick}
-              title="Check for partner retakes now"
+              onClick={() => {
+                handleRefreshClick();
+                if (partnerOnline && onReconnectLive) onReconnectLive();
+              }}
+              title="Refresh photos and reconnect live video"
               className="rounded border border-[#171514]/15 bg-[#f5f2f0] p-1 text-[#4c4642] transition hover:border-[#171514]/40 hover:text-[#171514]"
             >
               <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -116,7 +132,7 @@ export function PartnerSyncPanel({
 
       <div className="mb-3 flex items-center justify-between">
         <span className="font-mono-meta text-[10px] tracking-[0.22em] text-[#7c756f] uppercase">
-          Long-Distance Partner Sync
+          Live Co-Capture &amp; Partner Sync
         </span>
         <span className="font-mono-meta text-[10px] tracking-[0.14em] text-[#59534e]">
           {totalCaptured}/{totalSlots} FRAMES FILLED
@@ -153,9 +169,9 @@ export function PartnerSyncPanel({
       </div>
 
       <p className="mt-2.5 text-[11px] leading-relaxed text-[#76706a]">
-        {activeRole === 'left'
-          ? 'Your live camera runs directly inside your frames on the left. Click Copy Partner Invite Link and send it to your partner — any retakes they do sync back automatically.'
-          : 'Your live camera runs right next to your partner’s frames on the strip. Use Align Grid or Ghost to match their distance, then download the combined PNG.'}
+        {partnerOnline
+          ? 'Both partners are live in the room! You can see each other’s live video side-by-side on the strip and press Snap Together to capture simultaneously.'
+          : 'Send the invite link to your partner — as soon as they open it, both live cameras connect side-by-side so you can pose and snap at the exact same moment.'}
       </p>
 
       {/* Primary High-Resolution Export CTA */}
