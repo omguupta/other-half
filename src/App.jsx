@@ -20,6 +20,7 @@ import {
   saveSessionToSupabase,
   subscribeToSession,
 } from './utils/sync';
+import { createLivePartnerRoom } from './utils/webrtcRoom';
 
 function getTodayLabel() {
   const now = new Date();
@@ -63,6 +64,8 @@ export default function App() {
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const liveRoomRef = useRef(null);
+  const handledCoCaptureIdsRef = useRef(new Set());
   const cancelAutoRef = useRef(false);
   const [cameraStatus, setCameraStatus] = useState('initializing');
   const [cameraError, setCameraError] = useState('');
@@ -70,6 +73,11 @@ export default function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [countdown, setCountdown] = useState(null);
   const [isAutoRunning, setIsAutoRunning] = useState(false);
+
+  // Live WebRTC partner stream state
+  const [remoteStream, setRemoteStream] = useState(null);
+  const [partnerOnline, setPartnerOnline] = useState(false);
+  const [rtcStatus, setRtcStatus] = useState('waiting');
 
   const [flashId, setFlashId] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
@@ -82,6 +90,8 @@ export default function App() {
 
   const activeRoleRef = useRef(activeRole);
   activeRoleRef.current = activeRole;
+  const cameraStatusRef = useRef(cameraStatus);
+  cameraStatusRef.current = cameraStatus;
   const leftPhotosRef = useRef(leftPhotos);
   leftPhotosRef.current = leftPhotos;
   const rightPhotosRef = useRef(rightPhotos);
@@ -116,6 +126,7 @@ export default function App() {
       videoRef.current.srcObject = null;
     }
     setCameraStatus('off');
+    liveRoomRef.current?.notifyLocalStreamChanged();
   }, []);
 
   const startCamera = useCallback(async () => {
@@ -146,6 +157,7 @@ export default function App() {
         await videoRef.current.play().catch(() => {});
       }
       setCameraStatus('ready');
+      liveRoomRef.current?.notifyLocalStreamChanged();
     } catch (err) {
       setCameraStatus('error');
       setCameraError(
@@ -339,6 +351,148 @@ export default function App() {
     };
   }, [hydrated, sessionCode, applyRemotePartnerUpdate, pullLatestFromSupabase]);
 
+  const markDirty = () => {
+    lastLocalMutationAtRef.current = Date.now();
+    setHasUnsavedActivity(true);
+  };
+
+  const setPhotoAtSlot = useCallback((role, index, dataUrl) => {
+    markDirty();
+    if (role === 'left') {
+      const next = [...leftPhotosRef.current];
+      next[index] = dataUrl;
+      leftPhotosRef.current = next;
+      setLeftPhotos(next);
+    } else {
+      const next = [...rightPhotosRef.current];
+      next[index] = dataUrl;
+      rightPhotosRef.current = next;
+      setRightPhotos(next);
+    }
+  }, []);
+
+  const handleCaptureFrame = useCallback(
+    (slotIndex, dataUrl) => {
+      const role = activeRoleRef.current;
+      setPhotoAtSlot(role, slotIndex, dataUrl);
+      setRetakingSlot(null);
+
+      const current = (role === 'left' ? leftPhotosRef.current : rightPhotosRef.current).slice(
+        0,
+        poseCount
+      );
+      const nextEmpty = current.findIndex((p) => !p);
+      if (nextEmpty !== -1) {
+        setActiveSlot(nextEmpty);
+      }
+    },
+    [poseCount, setPhotoAtSlot]
+  );
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const runSingleCountdownAndSnap = useCallback(
+    async (slotIndex) => {
+      setActiveSlot(slotIndex);
+
+      for (let step = 3; step >= 1; step--) {
+        if (cancelAutoRef.current) return false;
+        setCountdown(step);
+        if (soundEnabled) playCountdownBeep(step);
+        await sleep(850);
+      }
+
+      if (cancelAutoRef.current) {
+        setCountdown(null);
+        return false;
+      }
+
+      setCountdown(null);
+      if (soundEnabled) playShutterSound();
+      setFlashId((n) => n + 1);
+
+      if (cameraStatusRef.current !== 'ready') {
+        return false;
+      }
+
+      try {
+        const dataUrl = captureVideoFrame(videoRef.current, { mirror: mirrorCamera });
+        handleCaptureFrame(slotIndex, dataUrl);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [soundEnabled, mirrorCamera, handleCaptureFrame]
+  );
+
+  // Executes synchronized co-capture when triggered by either partner
+  const executeCoCaptureEvent = useCallback(
+    async (payload) => {
+      if (!payload?.eventId) return;
+      if (handledCoCaptureIdsRef.current.has(payload.eventId)) return;
+      handledCoCaptureIdsRef.current.add(payload.eventId);
+
+      cancelAutoRef.current = false;
+      setIsAutoRunning(true);
+      const slot = Math.max(0, Math.min(poseCount - 1, Number(payload.slotIndex) || 0));
+      setRetakingSlot(slot);
+      await runSingleCountdownAndSnap(slot);
+      setRetakingSlot(null);
+      setIsAutoRunning(false);
+    },
+    [poseCount, runSingleCountdownAndSnap]
+  );
+
+  // Connect live WebRTC room for side-by-side live video & co-capture
+  useEffect(() => {
+    if (!hydrated || !sessionCode) return;
+
+    setRemoteStream(null);
+    setPartnerOnline(false);
+    setRtcStatus('waiting');
+
+    const room = createLivePartnerRoom(sessionCode, {
+      role: activeRole,
+      getLocalStream: () => streamRef.current,
+      onPartnerOnlineChange: (online) => {
+        setPartnerOnline(online);
+        if (online) {
+          showToast('Partner joined live room — cameras connecting!');
+        }
+      },
+      onRemoteStreamChange: (stream) => {
+        setRemoteStream(stream);
+      },
+      onRtcStatusChange: (status) => {
+        setRtcStatus(status);
+      },
+      onCoCaptureTrigger: (payload) => {
+        executeCoCaptureEvent(payload);
+      },
+    });
+
+    liveRoomRef.current = room;
+
+    return () => {
+      room.destroy();
+      if (liveRoomRef.current === room) {
+        liveRoomRef.current = null;
+      }
+    };
+  }, [hydrated, sessionCode, activeRole, executeCoCaptureEvent, showToast]);
+
+  const handleCoCaptureSingle = async () => {
+    if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
+    const payload = {
+      eventId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      slotIndex: activeSlot,
+      initiatedBy: activeRole,
+    };
+    await liveRoomRef.current?.sendCoCapture(payload);
+    executeCoCaptureEvent(payload);
+  };
+
   const persistSessionNow = useCallback(
     async (overrides = {}) => {
       const seq = ++saveSeqRef.current;
@@ -434,71 +588,6 @@ export default function App() {
     songTitle,
     songLyric,
   ]);
-
-  const markDirty = () => {
-    lastLocalMutationAtRef.current = Date.now();
-    setHasUnsavedActivity(true);
-  };
-
-  const setPhotoAtSlot = (role, index, dataUrl) => {
-    markDirty();
-    if (role === 'left') {
-      const next = [...leftPhotosRef.current];
-      next[index] = dataUrl;
-      leftPhotosRef.current = next;
-      setLeftPhotos(next);
-    } else {
-      const next = [...rightPhotosRef.current];
-      next[index] = dataUrl;
-      rightPhotosRef.current = next;
-      setRightPhotos(next);
-    }
-  };
-
-  const handleCaptureFrame = (slotIndex, dataUrl) => {
-    const role = activeRoleRef.current;
-    setPhotoAtSlot(role, slotIndex, dataUrl);
-    setRetakingSlot(null);
-
-    const current = (role === 'left' ? leftPhotosRef.current : rightPhotosRef.current).slice(
-      0,
-      poseCount
-    );
-    const nextEmpty = current.findIndex((p) => !p);
-    if (nextEmpty !== -1) {
-      setActiveSlot(nextEmpty);
-    }
-  };
-
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-  const runSingleCountdownAndSnap = async (slotIndex) => {
-    setActiveSlot(slotIndex);
-
-    for (let step = 3; step >= 1; step--) {
-      if (cancelAutoRef.current) return false;
-      setCountdown(step);
-      if (soundEnabled) playCountdownBeep(step);
-      await sleep(850);
-    }
-
-    if (cancelAutoRef.current) {
-      setCountdown(null);
-      return false;
-    }
-
-    setCountdown(null);
-    if (soundEnabled) playShutterSound();
-    setFlashId((n) => n + 1);
-
-    try {
-      const dataUrl = captureVideoFrame(videoRef.current, { mirror: mirrorCamera });
-      handleCaptureFrame(slotIndex, dataUrl);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
   const handleSingleShot = async () => {
     if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
@@ -918,6 +1007,9 @@ export default function App() {
               onUploadMultiple={handleUploadMultiple}
               videoRef={videoRef}
               streamRef={streamRef}
+              remoteStream={remoteStream}
+              partnerOnline={partnerOnline}
+              rtcStatus={rtcStatus}
               cameraStatus={cameraStatus}
               cameraError={cameraError}
               mirrorCamera={mirrorCamera}
@@ -930,6 +1022,7 @@ export default function App() {
               onStartCamera={startCamera}
               onAutoSession={handleAutoSession}
               onSingleShot={handleSingleShot}
+              onCoCaptureSingle={handleCoCaptureSingle}
               onCancelCapture={handleCancelCapture}
               city1={city1}
               city2={city2}
@@ -1000,6 +1093,9 @@ export default function App() {
               poseCount={poseCount}
               leftCount={leftCount}
               rightCount={rightCount}
+              partnerOnline={partnerOnline}
+              rtcStatus={rtcStatus}
+              onReconnectLive={() => liveRoomRef.current?.reconnect()}
               syncStatus={syncStatus}
               syncError={syncError}
               onCopyShareLink={handleCopyShareLink}
