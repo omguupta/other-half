@@ -53,7 +53,7 @@ export default function App() {
   const [rightFilters, setRightFilters] = useState(['bw', 'bw', 'bw', 'bw']);
   const [globalFilter, setGlobalFilter] = useState('bw');
   const [poseCount, setPoseCount] = useState(4);
-  const [layoutId, setLayoutId] = useState('twin');
+  const [layoutId, setLayoutId] = useState('strip4x2');
   const [frameRatio, setFrameRatio] = useState('4:5');
   const [collageRatio, setCollageRatio] = useState('auto');
   const [frameTheme, setFrameTheme] = useState('none');
@@ -203,7 +203,7 @@ export default function App() {
       setLeftPhotos(nextLeft);
       setRightPhotos(nextRight);
       setPoseCount(nextCount);
-      setLayoutId(session.layoutId || 'twin');
+      setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
       setFrameRatio(session.frameRatio || '4:5');
       setCollageRatio(session.collageRatio || 'auto');
       setFrameTheme(session.frameTheme || 'none');
@@ -784,7 +784,7 @@ export default function App() {
     setRightFilters(bw4);
     setGlobalFilter('bw');
     setPoseCount(4);
-    setLayoutId('twin');
+    setLayoutId('strip4x2');
     setFrameRatio('4:5');
     setCollageRatio('auto');
     setFrameTheme('none');
@@ -893,7 +893,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Responsive Booth Stage: Keeps Live Strip Pinned Side-by-Side even on Half-Screen Windows */}
+      {/* Responsive Booth Stage: Keeps Unified Strip Pinned Side-by-Side */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-4 sm:px-8 sm:py-6">
         <div className="grid w-full grid-cols-1 items-start gap-8 sm:grid-cols-[260px_1fr] lg:grid-cols-[270px_1fr_290px] lg:gap-8">
           {/* EDITORIAL PROMPT */}
@@ -910,7 +910,7 @@ export default function App() {
                 </h1>
                 <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
                   Take {poseCount} photos together from anywhere in the world. Share a link with
-                  your other half, strike your poses live, and take home matching photo strips.
+                  your other half, strike your poses live, and take home a matching couple strip.
                 </p>
 
                 <button
@@ -944,7 +944,7 @@ export default function App() {
                 </h1>
                 <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
                   Send this link to your other half. Keep this page open — as soon as they open
-                  it, their face appears next to yours.
+                  it, their face appears right next to yours in the strip.
                 </p>
 
                 <button
@@ -1000,8 +1000,8 @@ export default function App() {
                   BOTH HERE
                 </h1>
                 <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
-                  Line up your poses together. When you&apos;re ready, either of you can press
-                  start and the song plays for both of you.
+                  Line up your poses side-by-side. When you&apos;re ready, either of you can press
+                  start to snap together.
                 </p>
 
                 <button
@@ -1041,11 +1041,11 @@ export default function App() {
                 <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
                   UR
                   <br />
-                  STRIPS
+                  STRIP
                 </h1>
                 <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
-                  Fresh out of the booth. Download your high-res strip or tweak the film, frame,
-                  and notes below.
+                  Fresh out of the booth. Download your high-res couple strip or tweak the film,
+                  frame, and notes on the right.
                 </p>
 
                 <button
@@ -1074,7 +1074,7 @@ export default function App() {
             )}
           </div>
 
-          {/* STICKY LIVE PHOTO STRIP / DISPENSER PREVIEW (Always visible while picking frames!) */}
+          {/* STICKY UNIFIED COUPLE STRIP / DISPENSER PREVIEW */}
           <div
             id="live-strip-preview"
             className="order-2 flex justify-center sm:col-start-1 sm:row-start-1 sm:row-span-2 sm:sticky sm:top-5 lg:col-start-2 lg:row-span-1 lg:top-6"
@@ -1087,9 +1087,16 @@ export default function App() {
                 rightFilters={rightFilters}
                 globalFilter={globalFilter}
                 poseCount={poseCount}
+                layoutId={layoutId}
+                frameRatio={frameRatio}
                 frameTheme={frameTheme}
+                captionMode={captionMode}
+                leftNote={leftNote}
+                rightNote={rightNote}
                 city1={city1}
                 city2={city2}
+                songTitle={songTitle}
+                songLyric={songLyric}
                 stripTitle={stripTitle}
                 showTitle={showTitle}
                 dateLabel={dateLabel}
@@ -1183,7 +1190,7 @@ export default function App() {
               onChangePoseCount={(nextCount) => {
                 markDirty();
                 setPoseCount(nextCount);
-                setLayoutId(nextCount === 4 ? 'twin' : getDefaultLayoutForCount(nextCount));
+                setLayoutId(getDefaultLayoutForCount(nextCount));
                 setRetakingSlot(null);
                 setActiveSlot((prev) => (prev >= nextCount ? 0 : prev));
               }}
@@ -1202,7 +1209,6 @@ export default function App() {
                 markDirty();
                 setCollageRatio(val);
               }}
-              frameTheme={(val) => val}
               frameThemeValue={frameTheme}
               onChangeFrameTheme={(val) => {
                 markDirty();
