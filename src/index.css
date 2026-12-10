@@ -2,41 +2,55 @@
 
 @layer base {
   :root {
-    --font-serif: "Cormorant Garamond", Georgia, serif;
-    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    --bg-parchment: #fbf6f2;
+    --ink-cocoa: #241b18;
+    --accent-rose: #8b2635;
+    --blush-soft: #f5e6e4;
   }
 
   body {
-    font-family: var(--font-sans);
-    background-color: #f5f2f0;
-    color: #171514;
-    overflow-x: hidden;
+    background-color: #fbf6f2;
+    background-image:
+      radial-gradient(at 15% 10%, rgba(226, 179, 175, 0.24) 0px, transparent 50%),
+      radial-gradient(at 85% 88%, rgba(214, 183, 158, 0.22) 0px, transparent 52%);
+    color: #241b18;
+    -webkit-font-smoothing: antialiased;
   }
 }
 
 .font-editorial {
-  font-family: var(--font-serif);
+  font-family: "Cormorant Garamond", Georgia, serif;
 }
 
 .font-mono-meta {
-  font-family: var(--font-mono);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Subtle archival film grain overlay */
+.strip-shadow {
+  box-shadow:
+    0 22px 50px -16px rgba(58, 32, 28, 0.16),
+    0 6px 16px -6px rgba(58, 32, 28, 0.08);
+}
+
+.ticket-card {
+  box-shadow:
+    0 18px 42px -18px rgba(72, 34, 34, 0.15),
+    0 2px 8px -2px rgba(72, 34, 34, 0.06);
+}
+
 .film-grain-overlay {
   pointer-events: none;
   position: fixed;
   inset: 0;
   z-index: 40;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
+  opacity: 0.028;
+  background-image: radial-gradient(#241b18 0.75px, transparent 0.75px);
+  background-size: 14px 14px;
 }
 
-/* 6 Editorial Photobooth Film Filters */
+/* 6 Film Grades */
 .filter-bw {
-  filter: grayscale(100%) contrast(1.28) brightness(1.03);
+  filter: grayscale(100%) contrast(1.22) brightness(1.03);
 }
 
 .filter-color {
@@ -44,33 +58,53 @@
 }
 
 .filter-vintage {
-  filter: sepia(0.28) contrast(1.08) brightness(1.02) saturate(0.92);
+  filter: sepia(0.28) contrast(1.08) brightness(1.03) saturate(0.92);
 }
 
 .filter-kodak {
-  filter: sepia(0.18) saturate(1.32) contrast(1.12) brightness(1.03) hue-rotate(-6deg);
+  filter: contrast(1.12) saturate(1.28) sepia(0.14) brightness(1.04);
 }
 
 .filter-cool {
-  filter: saturate(0.86) contrast(1.1) brightness(1.02) hue-rotate(10deg);
+  filter: contrast(1.1) saturate(0.88) hue-rotate(8deg) brightness(1.02);
 }
 
 .filter-noir {
-  filter: grayscale(100%) contrast(1.58) brightness(0.94);
+  filter: grayscale(100%) contrast(1.52) brightness(0.95);
 }
 
-/* Strip archival paper shadow */
-.strip-shadow {
-  box-shadow:
-    0 1px 2px rgba(23, 21, 20, 0.04),
-    0 12px 32px -12px rgba(23, 21, 20, 0.14),
-    0 32px 64px -24px rgba(23, 21, 20, 0.12);
+/* Smooth Step & Booth Animations */
+@keyframes stepReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-/* Camera flash animation */
+.animate-step-in {
+  animation: stepReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 5s ease-in-out infinite;
+}
+
 @keyframes shutterFlash {
   0% {
-    opacity: 0.96;
+    opacity: 0.92;
   }
   100% {
     opacity: 0;
@@ -78,20 +112,24 @@
 }
 
 .animate-shutter-flash {
-  animation: shutterFlash 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: shutterFlash 0.42s ease-out forwards;
 }
 
-@keyframes pulseSoft {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 1;
+@keyframes countdownPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
   }
-  50% {
-    transform: scale(1.06);
-    opacity: 0.85;
+  35% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
 .animate-countdown {
-  animation: pulseSoft 0.85s ease-in-out infinite;
+  animation: countdownPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
