@@ -4,8 +4,8 @@ import {
   Eye,
   FlipHorizontal2,
   Grid,
+  Heart,
   ImagePlus,
-  Radio,
   RefreshCw,
   RotateCcw,
   Square,
@@ -184,7 +184,6 @@ export function PhotoStrip({
   const filledCount = slotIndices.filter((i) => Boolean(myPhotos[i])).length;
   const activePartnerRefPhoto = partnerPhotos?.[activeSlot] || null;
 
-  // Determine which partner slot displays the live WebRTC video stream
   const partnerLiveSlotIndex = (() => {
     if (!remoteStream) return -1;
     if (!partnerPhotos?.[activeSlot]) return activeSlot;
@@ -330,28 +329,28 @@ export function PhotoStrip({
           }
         }}
         style={{ aspectRatio: aspectValue }}
-        className={`group relative w-full overflow-hidden transition-all duration-300 ${
+        className={`group relative w-full overflow-hidden rounded-lg transition-all duration-300 ${
           hasFrameOverlay
             ? 'bg-transparent'
             : isLiveCameraSlot || isPartnerLiveSlot
-              ? 'bg-[#1a1817]'
+              ? 'bg-[#211917]'
               : isDarkTheme
-                ? 'bg-[#221f1d]'
-                : 'bg-[#f1edea]'
+                ? 'bg-[#251f1d]'
+                : 'bg-[#f6efec]'
         } ${isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
           isSelected
             ? isDarkTheme
-              ? 'ring-2 ring-[#f5f2f0] ring-offset-2 ring-offset-[#171514]'
-              : 'ring-2 ring-[#171514] ring-offset-2 ring-offset-white'
+              ? 'ring-2 ring-[#f7e8e6] ring-offset-2 ring-offset-[#191514]'
+              : 'ring-2 ring-[#8b2635] ring-offset-2 ring-offset-[#fffdf9]'
             : hasFrameOverlay
               ? ''
               : isDarkTheme
                 ? 'ring-1 ring-white/15'
-                : 'ring-1 ring-[#171514]/10'
+                : 'ring-1 ring-[#8b2635]/12'
         }`}
       >
         {topTag && !isLiveCameraSlot && !isPartnerLiveSlot && (
-          <span className="font-mono-meta pointer-events-none absolute top-1.5 left-1.5 z-20 rounded bg-[#171514]/65 px-1.5 py-0.5 text-[8px] tracking-widest text-white/90 uppercase">
+          <span className="font-mono-meta pointer-events-none absolute top-1.5 left-1.5 z-20 rounded-full bg-[#241b18]/65 px-2 py-0.5 text-[8px] tracking-widest text-white/90 uppercase">
             {topTag}
           </span>
         )}
@@ -361,7 +360,7 @@ export function PhotoStrip({
             <div
               style={innerWindowStyle}
               className={
-                innerWindowStyle ? 'overflow-hidden bg-[#1a1817]' : 'relative h-full w-full'
+                innerWindowStyle ? 'overflow-hidden bg-[#211917]' : 'relative h-full w-full'
               }
             >
               <video
@@ -394,10 +393,10 @@ export function PhotoStrip({
               )}
 
               <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-1">
-                <span className="font-mono-meta inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-widest text-white uppercase backdrop-blur-xs">
+                <span className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#241b18]/70 px-2 py-0.5 text-[7px] tracking-widest text-white uppercase backdrop-blur-xs">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      cameraStatus === 'ready' ? 'animate-pulse bg-red-400' : 'bg-[#8e8781]'
+                      cameraStatus === 'ready' ? 'animate-pulse bg-rose-400' : 'bg-[#9a8c87]'
                     }`}
                   />
                   0{index + 1} YOU
@@ -410,7 +409,7 @@ export function PhotoStrip({
                       e.stopPropagation();
                       onCancelRetake();
                     }}
-                    className="font-mono-meta inline-flex items-center gap-0.5 rounded bg-white/90 px-1.5 py-0.5 text-[7px] font-medium tracking-wider text-[#171514] uppercase shadow-xs hover:bg-white"
+                    className="font-mono-meta inline-flex items-center gap-0.5 rounded-full bg-white/95 px-2 py-0.5 text-[7px] font-medium tracking-wider text-[#241b18] uppercase shadow-xs hover:bg-white"
                   >
                     <X className="h-2.5 w-2.5" />
                     Keep
@@ -429,12 +428,12 @@ export function PhotoStrip({
                     ? 'Turn camera off'
                     : 'Turn camera on'
                 }
-                className="font-mono-meta absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase backdrop-blur-xs hover:bg-[#171514]"
+                className="font-mono-meta absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 rounded-full bg-[#241b18]/70 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase backdrop-blur-xs hover:bg-[#241b18]"
               >
                 {cameraStatus === 'ready' || cameraStatus === 'initializing' ? (
                   <Video className="h-2.5 w-2.5 text-emerald-400" />
                 ) : (
-                  <VideoOff className="h-2.5 w-2.5 text-[#b3aca6]" />
+                  <VideoOff className="h-2.5 w-2.5 text-[#c7b9b4]" />
                 )}
               </button>
 
@@ -442,7 +441,7 @@ export function PhotoStrip({
                 type="button"
                 onClick={(e) => triggerSlotUpload(e, role, index)}
                 title="Upload photo into this frame"
-                className="font-mono-meta absolute bottom-1.5 left-1.5 z-20 inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-wider text-white/90 uppercase backdrop-blur-xs hover:bg-[#171514]"
+                className="font-mono-meta absolute bottom-1.5 left-1.5 z-20 inline-flex items-center gap-1 rounded-full bg-[#241b18]/70 px-2 py-0.5 text-[7px] tracking-wider text-white/90 uppercase backdrop-blur-xs hover:bg-[#241b18]"
               >
                 <Upload className="h-2.5 w-2.5" />
                 Upload
@@ -455,13 +454,13 @@ export function PhotoStrip({
                   e.stopPropagation();
                   onChangeSlotFilter(role, index, getNextFilterId(slotFilter));
                 }}
-                className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded bg-[#171514]/75 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase hover:bg-[#171514]"
+                className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded-full bg-[#241b18]/75 px-2 py-0.5 text-[7px] tracking-wider text-white uppercase hover:bg-[#241b18]"
               >
                 {getFilterShortLabel(slotFilter)}
               </button>
 
               {countdown !== null && (
-                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#171514]/40 backdrop-blur-[1px]">
+                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#241b18]/40 backdrop-blur-[1px]">
                   <span
                     key={countdown}
                     className="font-editorial animate-countdown text-5xl font-normal text-white drop-shadow-md sm:text-6xl"
@@ -472,26 +471,26 @@ export function PhotoStrip({
               )}
 
               {cameraStatus !== 'ready' && (
-                <div className="absolute inset-0 z-15 flex flex-col items-center justify-center bg-[#1a1817]/85 p-2 text-center text-[#ebe6e2]">
+                <div className="absolute inset-0 z-15 flex flex-col items-center justify-center bg-[#211917]/85 p-2 text-center text-[#f4ebe7]">
                   {cameraStatus === 'off' ? (
                     <>
-                      <VideoOff className="mb-1 h-4 w-4 text-[#9b948e]" />
-                      <p className="text-[9px] text-[#d7d0ca]">Camera off</p>
+                      <VideoOff className="mb-1 h-4 w-4 text-[#b3a39e]" />
+                      <p className="text-[9px] text-[#e2d6d1]">Camera off</p>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onStartCamera();
                         }}
-                        className="font-mono-meta mt-1.5 rounded-full border border-white/25 bg-white/10 px-2 py-0.5 text-[8px] tracking-wider text-white uppercase hover:bg-white/20"
+                        className="font-mono-meta mt-1.5 rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[8px] tracking-wider text-white uppercase hover:bg-white/20"
                       >
                         Turn On
                       </button>
                     </>
                   ) : (
                     <>
-                      <Camera className="mb-1 h-4 w-4 text-[#b3aca6]" />
-                      <p className="line-clamp-2 text-[9px] leading-tight text-[#d7d0ca]">
+                      <Camera className="mb-1 h-4 w-4 text-[#c7b9b4]" />
+                      <p className="line-clamp-2 text-[9px] leading-tight text-[#e2d6d1]">
                         {cameraStatus === 'initializing'
                           ? 'Starting cam...'
                           : cameraError || 'No camera'}
@@ -503,7 +502,7 @@ export function PhotoStrip({
                             e.stopPropagation();
                             onStartCamera();
                           }}
-                          className="font-mono-meta mt-1.5 inline-flex items-center gap-1 rounded-full border border-white/25 px-2 py-0.5 text-[8px] tracking-wider text-white uppercase hover:bg-white/10"
+                          className="font-mono-meta mt-1.5 inline-flex items-center gap-1 rounded-full border border-white/25 px-2.5 py-0.5 text-[8px] tracking-wider text-white uppercase hover:bg-white/10"
                         >
                           <RefreshCw className="h-2.5 w-2.5" />
                           Retry
@@ -525,12 +524,11 @@ export function PhotoStrip({
             )}
           </div>
         ) : isPartnerLiveSlot ? (
-          /* PARTNER'S LIVE WEBRTC CAMERA STREAM DIRECTLY INSIDE THEIR SLOT */
           <div className="relative h-full w-full">
             <div
               style={innerWindowStyle}
               className={
-                innerWindowStyle ? 'overflow-hidden bg-[#1a1817]' : 'relative h-full w-full'
+                innerWindowStyle ? 'overflow-hidden bg-[#211917]' : 'relative h-full w-full'
               }
             >
               <video
@@ -541,14 +539,14 @@ export function PhotoStrip({
               />
 
               <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-1">
-                <span className="font-mono-meta inline-flex items-center gap-1 rounded bg-emerald-950/80 px-1.5 py-0.5 text-[7px] tracking-widest text-emerald-200 uppercase backdrop-blur-xs">
+                <span className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-emerald-950/80 px-2 py-0.5 text-[7px] tracking-widest text-emerald-200 uppercase backdrop-blur-xs">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                   0{index + 1} PARTNER
                 </span>
               </div>
 
               {countdown !== null && (
-                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#171514]/40 backdrop-blur-[1px]">
+                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#241b18]/40 backdrop-blur-[1px]">
                   <span
                     key={countdown}
                     className="font-editorial animate-countdown text-5xl font-normal text-white drop-shadow-md sm:text-6xl"
@@ -580,7 +578,7 @@ export function PhotoStrip({
                 className={`h-full w-full object-cover transition-all duration-500 ${filterClass}`}
               />
 
-              <span className="font-mono-meta pointer-events-none absolute bottom-1.5 left-1.5 z-20 rounded bg-[#171514]/60 px-1.5 py-0.5 text-[8px] tracking-widest text-white/90">
+              <span className="font-mono-meta pointer-events-none absolute bottom-1.5 left-1.5 z-20 rounded-full bg-[#241b18]/60 px-2 py-0.5 text-[8px] tracking-widest text-white/90">
                 0{index + 1}
               </span>
 
@@ -593,12 +591,12 @@ export function PhotoStrip({
                     onSelectSlot(index);
                     onChangeSlotFilter(role, index, getNextFilterId(slotFilter));
                   }}
-                  className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded bg-[#171514]/75 px-1.5 py-0.5 text-[8px] tracking-wider text-white uppercase transition hover:bg-[#171514]"
+                  className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded-full bg-[#241b18]/75 px-2 py-0.5 text-[8px] tracking-wider text-white uppercase transition hover:bg-[#241b18]"
                 >
                   {getFilterShortLabel(slotFilter)}
                 </button>
               ) : (
-                <span className="font-mono-meta pointer-events-none absolute right-1.5 bottom-1.5 z-20 rounded bg-[#171514]/55 px-1.5 py-0.5 text-[8px] tracking-wider text-white/85 uppercase">
+                <span className="font-mono-meta pointer-events-none absolute right-1.5 bottom-1.5 z-20 rounded-full bg-[#241b18]/55 px-2 py-0.5 text-[8px] tracking-wider text-white/85 uppercase">
                   {getFilterShortLabel(slotFilter)}
                 </span>
               )}
@@ -615,7 +613,7 @@ export function PhotoStrip({
 
             {isMyColumn && (
               <div
-                className={`absolute inset-0 z-25 flex flex-col items-center justify-center gap-1.5 bg-[#171514]/50 backdrop-blur-[1px] transition-opacity duration-200 ${
+                className={`absolute inset-0 z-25 flex flex-col items-center justify-center gap-1.5 bg-[#241b18]/45 backdrop-blur-[1px] transition-opacity duration-200 ${
                   isSelected
                     ? 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
                     : 'opacity-0 group-hover:opacity-100'
@@ -627,7 +625,7 @@ export function PhotoStrip({
                     e.stopPropagation();
                     onStartRetake(index);
                   }}
-                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[9px] font-medium tracking-wide text-[#171514] shadow-sm transition hover:bg-[#f5f2f0]"
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[9px] font-medium tracking-wide text-[#241b18] shadow-sm transition hover:bg-[#fbf6f2]"
                 >
                   <RotateCcw className="h-2.5 w-2.5" />
                   Retake
@@ -635,7 +633,7 @@ export function PhotoStrip({
                 <button
                   type="button"
                   onClick={(e) => triggerSlotUpload(e, role, index)}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/50 bg-[#171514]/75 px-2.5 py-1 text-[9px] font-medium tracking-wide text-white transition hover:bg-[#171514]"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/50 bg-[#241b18]/75 px-2.5 py-1 text-[9px] font-medium tracking-wide text-white transition hover:bg-[#241b18]"
                 >
                   <Upload className="h-2.5 w-2.5" />
                   Upload
@@ -650,8 +648,8 @@ export function PhotoStrip({
               className={
                 innerWindowStyle
                   ? isDarkTheme
-                    ? 'bg-[#221f1d]'
-                    : 'bg-[#f1edea]'
+                    ? 'bg-[#251f1d]'
+                    : 'bg-[#f6efec]'
                   : 'hidden'
               }
             />
@@ -665,7 +663,7 @@ export function PhotoStrip({
             )}
             <span
               className={`font-mono-meta relative z-20 text-[10px] tracking-[0.2em] ${
-                isDarkTheme ? 'text-[#8e8781]' : 'text-[#9b948e]'
+                isDarkTheme ? 'text-[#9a8c87]' : 'text-[#a6928c]'
               }`}
             >
               0{index + 1}
@@ -674,27 +672,27 @@ export function PhotoStrip({
               <div className="relative z-20 mt-1 flex flex-col items-center gap-1">
                 <span
                   className={`text-[9px] font-medium tracking-wider uppercase ${
-                    isDarkTheme ? 'text-[#c2bbb5]' : 'text-[#6e6761]'
+                    isDarkTheme ? 'text-[#cfc1bc]' : 'text-[#7a6863]'
                   }`}
                 >
-                  Tap to Aim
+                  Your Pose
                 </span>
                 <button
                   type="button"
                   onClick={(e) => triggerSlotUpload(e, role, index)}
                   title="Upload photo to this frame"
-                  className={`font-mono-meta rounded border px-1.5 py-0.5 text-[8px] transition ${
+                  className={`font-mono-meta rounded-full border px-2 py-0.5 text-[8px] transition ${
                     isDarkTheme
                       ? 'border-white/20 bg-white/10 text-white hover:bg-white/20'
-                      : 'border-[#171514]/15 bg-white/80 text-[#45403c] hover:border-[#171514]/40 hover:bg-white'
+                      : 'border-[#8b2635]/20 bg-white/90 text-[#6d242f] hover:border-[#8b2635]/45 hover:bg-white'
                   }`}
                 >
                   Upload
                 </button>
               </div>
             ) : (
-              <span className="relative z-20 mt-1 text-[9px] tracking-wide text-[#9a938d]">
-                {role === 'left' ? 'P1' : 'P2'}
+              <span className="relative z-20 mt-1 text-[9px] tracking-wide text-[#a6928c]">
+                Partner
               </span>
             )}
           </div>
@@ -803,12 +801,12 @@ export function PhotoStrip({
         <div style={wrapperStyle} className="relative grid grid-cols-2 gap-3.5">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-[#171514]/25"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-[#8b2635]/30"
           />
-          <div className="space-y-2 bg-white p-1.5 shadow-xs ring-1 ring-[#171514]/8">
+          <div className="space-y-2 rounded-xl bg-white p-1.5 shadow-xs ring-1 ring-[#8b2635]/10">
             {rows.map((r) => renderSlot('left', r))}
           </div>
-          <div className="space-y-2 bg-white p-1.5 shadow-xs ring-1 ring-[#171514]/8">
+          <div className="space-y-2 rounded-xl bg-white p-1.5 shadow-xs ring-1 ring-[#8b2635]/10">
             {rows.map((r) => renderSlot('right', r))}
           </div>
         </div>
@@ -821,13 +819,13 @@ export function PhotoStrip({
           {rows.map((r) => (
             <React.Fragment key={r}>
               <div>
-                <p className="font-mono-meta mb-0.5 text-[8px] tracking-widest text-[#9a938d]">
+                <p className="font-mono-meta mb-0.5 text-[8px] tracking-widest text-[#9a8c87]">
                   0{r + 1}A
                 </p>
                 {renderSlot('left', r)}
               </div>
               <div>
-                <p className="font-mono-meta mb-0.5 text-[8px] tracking-widest text-[#9a938d]">
+                <p className="font-mono-meta mb-0.5 text-[8px] tracking-widest text-[#9a8c87]">
                   0{r + 1}B
                 </p>
                 {renderSlot('right', r)}
@@ -854,10 +852,10 @@ export function PhotoStrip({
   };
 
   const paperBgClass = isDarkTheme
-    ? 'border-[#2c2826] bg-[#171514] text-[#f5f2f0]'
+    ? 'border-[#332926] bg-[#191514] text-[#f5f2f0]'
     : isTwin
-      ? 'border-[#dfd9d3] bg-[#efeae5] text-[#171514]'
-      : 'border-[#e7e1dc] bg-white text-[#171514]';
+      ? 'border-[#e6d7d4] bg-[#f7ecea] text-[#241b18]'
+      : 'border-[#eadbd7] bg-[#fffdf9] text-[#241b18]';
 
   const padClass = isWideCollage
     ? 'px-5 pt-3.5 pb-3.5'
@@ -892,7 +890,7 @@ export function PhotoStrip({
           maxWidth: `${cardMaxW}px`,
           ...(isFixedCollage ? { aspectRatio: collageMeta.cssValue } : {}),
         }}
-        className={`strip-shadow relative w-full border transition-all duration-300 ${paperBgClass} ${padClass} ${
+        className={`strip-shadow relative w-full rounded-2xl border transition-all duration-300 ${paperBgClass} ${padClass} ${
           isFixedCollage ? 'flex flex-col justify-between overflow-hidden' : ''
         }`}
       >
@@ -919,7 +917,7 @@ export function PhotoStrip({
 
         <div
           className={`font-mono-meta mb-2 grid shrink-0 grid-cols-2 gap-2.5 text-[9px] tracking-[0.22em] uppercase ${
-            isDarkTheme ? 'text-[#a39c96]' : 'text-[#7e7771]'
+            isDarkTheme ? 'text-[#b3a39e]' : 'text-[#8c7872]'
           }`}
         >
           <div className="flex items-center justify-between">
@@ -929,8 +927,8 @@ export function PhotoStrip({
                 className={`h-1.5 w-1.5 rounded-full ${
                   activeRole === 'left'
                     ? isDarkTheme
-                      ? 'bg-[#f5f2f0]'
-                      : 'bg-[#171514]'
+                      ? 'bg-[#f7e8e6]'
+                      : 'bg-[#8b2635]'
                     : 'animate-pulse bg-emerald-500'
                 }`}
                 title={activeRole === 'left' ? 'Your column' : 'Partner live video'}
@@ -944,8 +942,8 @@ export function PhotoStrip({
                 className={`h-1.5 w-1.5 rounded-full ${
                   activeRole === 'right'
                     ? isDarkTheme
-                      ? 'bg-[#f5f2f0]'
-                      : 'bg-[#171514]'
+                      ? 'bg-[#f7e8e6]'
+                      : 'bg-[#8b2635]'
                     : 'animate-pulse bg-emerald-500'
                 }`}
                 title={activeRole === 'right' ? 'Your column' : 'Partner live video'}
@@ -968,55 +966,55 @@ export function PhotoStrip({
             isDarkTheme
               ? 'border-white/15'
               : isTwin
-                ? 'border-[#171514]/10 bg-white px-3 pb-2.5 shadow-xs'
-                : 'border-[#ebe6e2]'
+                ? 'rounded-xl border-[#8b2635]/12 bg-white px-3 pb-2.5 shadow-2xs'
+                : 'border-[#efe1de]'
           }`}
         >
           {hasTitle && (
             <p
               className={`font-editorial font-medium tracking-[0.14em] ${
                 isWideCollage ? 'text-lg' : 'text-2xl'
-              } ${isDarkTheme ? 'text-[#f5f2f0]' : 'text-[#171514]'}`}
+              } ${isDarkTheme ? 'text-[#f5f2f0]' : 'text-[#241b18]'}`}
             >
               {cleanTitle}
             </p>
           )}
           <p
             className={`font-mono-meta ${hasTitle ? 'mt-0.5' : ''} text-[8px] tracking-[0.2em] uppercase ${
-              isDarkTheme ? 'text-[#a69f99]' : 'text-[#7c756f]'
+              isDarkTheme ? 'text-[#b3a39e]' : 'text-[#8c7872]'
             }`}
           >
-            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {(city1 || 'CITY 1').toUpperCase()} ↔{' '}
+            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {(city1 || 'CITY 1').toUpperCase()} ♥{' '}
             {(city2 || 'CITY 2').toUpperCase()} · {dateLabel}
           </p>
 
           {captionMode === 'dual' ? (
             <div
               className={`mt-2 grid grid-cols-2 divide-x pt-0.5 text-center ${
-                isDarkTheme ? 'divide-white/15' : 'divide-[#e6e0db]'
+                isDarkTheme ? 'divide-white/15' : 'divide-[#efe1de]'
               }`}
             >
               <div className="px-2">
                 <p
                   className={`font-editorial ${isWideCollage ? 'line-clamp-1 text-[12px]' : 'line-clamp-2 text-[14px]'} leading-snug italic ${
-                    isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
+                    isDarkTheme ? 'text-[#ede3df]' : 'text-[#3d2f2b]'
                   }`}
                 >
                   {leftNote?.trim() ? `“${leftNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
                 </p>
-                <p className="font-mono-meta mt-0.5 text-[7px] tracking-[0.15em] text-[#98918b] uppercase">
+                <p className="font-mono-meta mt-0.5 text-[7px] tracking-[0.15em] text-[#a38e88] uppercase">
                   — {city1 || 'P1'}
                 </p>
               </div>
               <div className="px-2">
                 <p
                   className={`font-editorial ${isWideCollage ? 'line-clamp-1 text-[12px]' : 'line-clamp-2 text-[14px]'} leading-snug italic ${
-                    isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
+                    isDarkTheme ? 'text-[#ede3df]' : 'text-[#3d2f2b]'
                   }`}
                 >
                   {rightNote?.trim() ? `“${rightNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
                 </p>
-                <p className="font-mono-meta mt-0.5 text-[7px] tracking-[0.15em] text-[#98918b] uppercase">
+                <p className="font-mono-meta mt-0.5 text-[7px] tracking-[0.15em] text-[#a38e88] uppercase">
                   — {city2 || 'P2'}
                 </p>
               </div>
@@ -1026,14 +1024,14 @@ export function PhotoStrip({
               {songLyric?.trim() && (
                 <p
                   className={`font-editorial ${isWideCollage ? 'mt-1 line-clamp-1 text-[13px]' : 'mt-2 line-clamp-2 text-[15px]'} leading-snug italic ${
-                    isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
+                    isDarkTheme ? 'text-[#ede3df]' : 'text-[#3d2f2b]'
                   }`}
                 >
                   “{songLyric.replace(/^["“]|["”]$/g, '')}”
                 </p>
               )}
               {songTitle?.trim() && (
-                <p className="font-mono-meta mt-1 text-[8px] tracking-[0.15em] text-[#98918b] uppercase">
+                <p className="font-mono-meta mt-1 text-[8px] tracking-[0.15em] text-[#a38e88] uppercase">
                   ♪ {songTitle}
                 </p>
               )}
@@ -1042,31 +1040,30 @@ export function PhotoStrip({
         </div>
       </div>
 
-      {/* Direct In-Strip Shutter, Live Co-Capture & Alignment Controls Bar */}
+      {/* Cute Floating Camera Shutter Pill Bar */}
       <div
         style={{ maxWidth: `${cardMaxW}px` }}
-        className="mt-3.5 w-full rounded-xl border border-[#171514]/14 bg-white/85 p-3 shadow-xs"
+        className="ticket-card mt-3.5 w-full rounded-2xl border border-[#8b2635]/12 bg-white/90 p-3 backdrop-blur-xs"
       >
         {isAutoRunning ? (
           <button
             type="button"
             onClick={onCancelCapture}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#8c2d25] px-4 py-2.5 text-[11px] font-medium tracking-[0.14em] text-white uppercase transition hover:bg-[#73231d]"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#8b2635] px-4 py-2.5 text-[11px] font-medium tracking-[0.14em] text-white uppercase transition hover:bg-[#731e2b]"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
             Stop Countdown
           </button>
         ) : (
           <div className="space-y-2">
-            {/* Synchronized Both-Cameras Co-Capture Button when Partner is Live */}
             {partnerOnline && (
               <button
                 type="button"
                 disabled={cameraStatus !== 'ready'}
                 onClick={onCoCaptureSingle}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1f4d36] px-4 py-2.5 text-[10px] font-medium tracking-[0.14em] text-white uppercase shadow-xs transition hover:bg-[#173b29] disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#8b2635] px-4 py-2.5 text-[10px] font-medium tracking-[0.14em] text-white uppercase shadow-xs transition hover:bg-[#731e2b] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Radio className="h-3.5 w-3.5 animate-pulse" />
+                <Heart className="h-3.5 w-3.5 animate-pulse fill-current" />
                 Snap Together Both Cams · 0{activeSlot + 1} (3s)
               </button>
             )}
@@ -1076,17 +1073,17 @@ export function PhotoStrip({
                 type="button"
                 disabled={cameraStatus !== 'ready'}
                 onClick={onSingleShot}
-                className="flex items-center justify-center gap-1.5 rounded-full bg-[#171514] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#f5f2f0] uppercase transition hover:bg-[#2d2927] disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex items-center justify-center gap-1.5 rounded-full bg-[#241b18] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#fbf6f2] uppercase transition hover:bg-[#3a2d28] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Camera className="h-3.5 w-3.5" />
-                Solo Snap 0{activeSlot + 1}
+                Snap Pose 0{activeSlot + 1}
               </button>
 
               <button
                 type="button"
                 disabled={cameraStatus !== 'ready'}
                 onClick={onAutoSession}
-                className="flex items-center justify-center gap-1.5 rounded-full border border-[#171514]/25 bg-[#f5f2f0] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#171514] uppercase transition hover:border-[#171514] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-[#8b2635]/25 bg-[#fdf6f5] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#8b2635] uppercase transition hover:border-[#8b2635] hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {filledCount === 0
                   ? `Auto ${poseCount}-Pose`
@@ -1098,19 +1095,19 @@ export function PhotoStrip({
           </div>
         )}
 
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#171514]/10 pt-2.5">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#241b18]/8 pt-2.5">
           <button
             type="button"
             onClick={() => setShowAlignGrid((v) => !v)}
-            title="Show eye-level and shoulder distance guide lines"
+            title="Show eye-level guide lines"
             className={`font-mono-meta inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] tracking-wider uppercase transition ${
               showAlignGrid
-                ? 'bg-[#171514] text-[#f5f2f0]'
-                : 'bg-[#f5f2f0] text-[#5c5651] hover:text-[#171514]'
+                ? 'bg-[#241b18] text-[#fbf6f2]'
+                : 'bg-[#f8f1ee] text-[#6d5d58] hover:text-[#241b18]'
             }`}
           >
             <Grid className="h-3 w-3" />
-            Align Grid
+            Guide
           </button>
 
           <button
@@ -1119,13 +1116,13 @@ export function PhotoStrip({
             onClick={() => setShowPartnerGhost((v) => !v)}
             title={
               activePartnerRefPhoto
-                ? 'Overlay partner pose transparently to match distance & angle'
+                ? 'Overlay partner pose transparently to match distance'
                 : 'Available once partner takes Pose 0' + (activeSlot + 1)
             }
             className={`font-mono-meta inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] tracking-wider uppercase transition disabled:opacity-35 ${
               showPartnerGhost && activePartnerRefPhoto
-                ? 'bg-[#171514] text-[#f5f2f0]'
-                : 'bg-[#f5f2f0] text-[#5c5651] hover:text-[#171514]'
+                ? 'bg-[#8b2635] text-white'
+                : 'bg-[#f8f1ee] text-[#6d5d58] hover:text-[#241b18]'
             }`}
           >
             <Eye className="h-3 w-3" />
@@ -1135,7 +1132,7 @@ export function PhotoStrip({
           <button
             type="button"
             onClick={onToggleMirror}
-            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f5f2f0] px-2.5 py-1 text-[9px] tracking-wider text-[#5c5651] uppercase hover:text-[#171514]"
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f8f1ee] px-2.5 py-1 text-[9px] tracking-wider text-[#6d5d58] uppercase hover:text-[#241b18]"
           >
             <FlipHorizontal2 className="h-3 w-3" />
             {mirrorCamera ? 'Mirror' : 'Raw'}
@@ -1145,7 +1142,7 @@ export function PhotoStrip({
             type="button"
             onClick={onToggleSound}
             title="Toggle shutter sound"
-            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f5f2f0] px-2 py-1 text-[9px] text-[#5c5651] uppercase hover:text-[#171514]"
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f8f1ee] px-2 py-1 text-[9px] text-[#6d5d58] uppercase hover:text-[#241b18]"
           >
             {soundEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
           </button>
@@ -1154,61 +1151,43 @@ export function PhotoStrip({
             type="button"
             disabled={isAutoRunning}
             onClick={() => batchInputRef.current?.click()}
-            title="Upload multiple photos at once"
-            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f5f2f0] px-2.5 py-1 text-[9px] tracking-wider text-[#5c5651] uppercase hover:text-[#171514] disabled:opacity-40"
+            title="Upload photos from gallery"
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full bg-[#f8f1ee] px-2.5 py-1 text-[9px] tracking-wider text-[#6d5d58] uppercase hover:text-[#241b18] disabled:opacity-40"
           >
             <ImagePlus className="h-3 w-3" />
-            Upload
+            Gallery
           </button>
         </div>
 
-        {/* Live WebRTC Partner Status Indicator */}
-        <div className="font-mono-meta mt-2 flex items-center justify-between border-t border-[#171514]/8 pt-2 text-[8px] tracking-[0.14em] uppercase">
-          <span className="text-[#7c756f]">Live Room</span>
-          {partnerOnline ? (
-            <span className="inline-flex items-center gap-1.5 text-[#2f5e3b]">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              {rtcStatus === 'connected'
-                ? 'Both Cams Live Connected'
-                : 'Partner Online · Linking Cam...'}
+        {/* Compact Per-Pose Filter Strip */}
+        <div className="mt-2.5 border-t border-[#241b18]/8 pt-2.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono-meta text-[8px] tracking-[0.16em] text-[#8c7872] uppercase">
+              Pose 0{activeSlot + 1} Filter
             </span>
-          ) : (
-            <span className="text-[#8e8781]">Waiting for Partner Link</span>
-          )}
-        </div>
-      </div>
-
-      {/* Individual Frame Filter Picker Bar */}
-      <div
-        style={{ maxWidth: `${cardMaxW}px` }}
-        className="mt-2.5 w-full rounded-xl border border-[#171514]/12 bg-white/75 px-3.5 py-2.5"
-      >
-        <div className="flex items-center justify-between">
-          <span className="font-mono-meta text-[9px] tracking-[0.18em] text-[#6d6660] uppercase">
-            Pose 0{activeSlot + 1} Filter ({activeRole === 'left' ? 'P1' : 'P2'})
-          </span>
-          <span className="font-mono-meta text-[9px] tracking-[0.14em] text-[#171514] uppercase">
-            {FILM_FILTERS.find((f) => f.id === activeSlotFilter)?.label}
-          </span>
-        </div>
-        <div className="mt-2 grid grid-cols-6 gap-1">
-          {FILM_FILTERS.map((f) => {
-            const active = activeSlotFilter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => onChangeSlotFilter(activeRole, activeSlot, f.id)}
-                className={`font-mono-meta rounded py-1 text-[8px] tracking-wider uppercase transition ${
-                  active
-                    ? 'bg-[#171514] text-[#f5f2f0]'
-                    : 'bg-[#f5f2f0] text-[#5c5651] hover:bg-[#e8e2dd] hover:text-[#171514]'
-                }`}
-              >
-                {f.shortLabel}
-              </button>
-            );
-          })}
+            <span className="font-mono-meta text-[8px] tracking-[0.14em] text-[#8b2635] uppercase">
+              {FILM_FILTERS.find((f) => f.id === activeSlotFilter)?.label}
+            </span>
+          </div>
+          <div className="mt-1.5 grid grid-cols-6 gap-1">
+            {FILM_FILTERS.map((f) => {
+              const active = activeSlotFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => onChangeSlotFilter(activeRole, activeSlot, f.id)}
+                  className={`font-mono-meta rounded-lg py-1 text-[8px] tracking-wider uppercase transition ${
+                    active
+                      ? 'bg-[#8b2635] text-white'
+                      : 'bg-[#f8f1ee] text-[#6d5d58] hover:bg-[#efdfdc] hover:text-[#241b18]'
+                  }`}
+                >
+                  {f.shortLabel}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
