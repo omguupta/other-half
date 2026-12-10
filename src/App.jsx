@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Camera, Heart, KeyRound, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Download,
+  KeyRound,
+  Link2,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
 import { PhotoStrip } from './components/PhotoStrip';
-import { EditorialDetails } from './components/EditorialDetails';
+import { DispenserStage } from './components/DispenserStage';
+import { EditorialDetails, SONG_PRESETS } from './components/EditorialDetails';
 import { JoinCodeModal } from './components/JoinCodeModal';
 import {
   captureVideoFrame,
@@ -9,7 +19,7 @@ import {
   getDefaultLayoutForCount,
   processUploadedImage,
 } from './utils/imageProcessing';
-import { playCountdownBeep, playShutterSound } from './utils/audio';
+import { playCountdownBeep, playPrinterSound, playShutterSound } from './utils/audio';
 import {
   buildShareableUrl,
   generateSessionCode,
@@ -30,8 +40,10 @@ function getTodayLabel() {
 }
 
 export default function App() {
-  const [showWelcome, setShowWelcome] = useState(() => !getIncomingSessionCode());
-  const [studioStep, setStudioStep] = useState(() => (getIncomingSessionCode() ? 3 : 1));
+  // Editorial stage: 'intro' -> 'waiting' -> 'ready' -> 'capturing' -> 'dispensing'
+  const [boothStage, setBoothStage] = useState(() =>
+    getIncomingSessionCode() ? 'waiting' : 'intro'
+  );
 
   const [sessionCode, setSessionCode] = useState(() => {
     return getIncomingSessionCode() || generateSessionCode();
@@ -42,7 +54,7 @@ export default function App() {
   const [rightFilters, setRightFilters] = useState(['bw', 'bw', 'bw', 'bw']);
   const [globalFilter, setGlobalFilter] = useState('bw');
   const [poseCount, setPoseCount] = useState(4);
-  const [layoutId, setLayoutId] = useState('strip4x2');
+  const [layoutId, setLayoutId] = useState('twin');
   const [frameRatio, setFrameRatio] = useState('4:5');
   const [collageRatio, setCollageRatio] = useState('auto');
   const [frameTheme, setFrameTheme] = useState('none');
@@ -56,12 +68,11 @@ export default function App() {
   const [activeSlot, setActiveSlot] = useState(0);
   const [retakingSlot, setRetakingSlot] = useState(null);
 
-  const [city1, setCity1] = useState('NEW YORK');
-  const [city2, setCity2] = useState('SEOUL');
-  const [songTitle, setSongTitle] = useState('Mitski — My Love Mine All Mine');
-  const [songLyric, setSongLyric] = useState(
-    'Nothing in the world belongs to me, but my love mine, all mine'
-  );
+  const [city1, setCity1] = useState('YOU');
+  const [city2, setCity2] = useState('THEM');
+  const [songTitle, setSongTitle] = useState(SONG_PRESETS[0].title);
+  const [songLyric, setSongLyric] = useState(SONG_PRESETS[0].lyric);
+  const [activeLyricCue, setActiveLyricCue] = useState(SONG_PRESETS[0].cues[0]);
   const [dateLabel, setDateLabel] = useState(() => getTodayLabel());
 
   const videoRef = useRef(null);
@@ -83,11 +94,10 @@ export default function App() {
   const [flashId, setFlashId] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
   const [isJoinOpen, setIsJoinOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [toast, setToast] = useState('');
   const [hydrated, setHydrated] = useState(false);
   const [hasUnsavedActivity, setHasUnsavedActivity] = useState(false);
-  const [syncStatus, setSyncStatus] = useState('idle');
-  const [syncError, setSyncError] = useState('');
 
   const activeRoleRef = useRef(activeRole);
   activeRoleRef.current = activeRole;
@@ -112,7 +122,7 @@ export default function App() {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? '' : prev));
-    }, 3600);
+    }, 3400);
   }, []);
 
   const stopCamera = useCallback(() => {
@@ -136,7 +146,7 @@ export default function App() {
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraStatus('error');
-      setCameraError('Webcam not supported. Use Gallery.');
+      setCameraError('Webcam not supported.');
       return;
     }
 
@@ -162,9 +172,7 @@ export default function App() {
     } catch (err) {
       setCameraStatus('error');
       setCameraError(
-        err?.name === 'NotAllowedError'
-          ? 'Camera blocked. Allow access or use Gallery.'
-          : 'No camera found. Use Gallery.'
+        err?.name === 'NotAllowedError' ? 'Camera access blocked.' : 'No camera found.'
       );
     }
   }, []);
@@ -196,7 +204,7 @@ export default function App() {
       setLeftPhotos(nextLeft);
       setRightPhotos(nextRight);
       setPoseCount(nextCount);
-      setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
+      setLayoutId(session.layoutId || 'twin');
       setFrameRatio(session.frameRatio || '4:5');
       setCollageRatio(session.collageRatio || 'auto');
       setFrameTheme(session.frameTheme || 'none');
@@ -220,7 +228,14 @@ export default function App() {
       const leftFilled = sliceLeft.filter(Boolean).length;
       const rightFilled = sliceRight.filter(Boolean).length;
       setRetakingSlot(null);
-      if (leftFilled > 0 && rightFilled < nextCount) {
+
+      if (leftFilled >= nextCount && rightFilled >= nextCount) {
+        setBoothStage('dispensing');
+      } else {
+        setBoothStage('ready');
+      }
+
+      if (rightFilled < nextCount) {
         setActiveRole('right');
         const firstEmptyRight = sliceRight.findIndex((p) => !p);
         setActiveSlot(firstEmptyRight >= 0 ? firstEmptyRight : 0);
@@ -229,10 +244,6 @@ export default function App() {
         setActiveSlot(0);
       }
 
-      setShowWelcome(false);
-      setStudioStep(3);
-      setSyncStatus('saved');
-      setSyncError('');
       setHasUnsavedActivity(false);
       if (label) showToast(label);
     },
@@ -248,20 +259,13 @@ export default function App() {
       return;
     }
 
-    loadSessionFromSupabase(incomingCode).then(({ session, error }) => {
+    loadSessionFromSupabase(incomingCode).then(({ session }) => {
       if (!active) return;
-      if (error) {
-        setSyncStatus('error');
-        setSyncError(`Could not load session: ${error.message}`);
-      } else if (session) {
-        applyLoadedSession(
-          session,
-          `Entered ${session.code} — pose on the right side to complete your strip.`
-        );
+      if (session) {
+        applyLoadedSession(session, `Connected to ${session.code}`);
       } else {
-        setShowWelcome(false);
-        setStudioStep(3);
-        showToast(`Session ${incomingCode} is ready.`);
+        setActiveRole('right');
+        setBoothStage('ready');
       }
       setHydrated(true);
     });
@@ -269,7 +273,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [applyLoadedSession, showToast]);
+  }, [applyLoadedSession]);
 
   const applyRemotePartnerUpdate = useCallback((remote) => {
     if (!remote) return;
@@ -342,17 +346,9 @@ export default function App() {
       }
     }, 3000);
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        pullLatestFromSupabase();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-
     return () => {
       unsubscribe();
       clearInterval(pollInterval);
-      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [hydrated, sessionCode, applyRemotePartnerUpdate, pullLatestFromSupabase]);
 
@@ -396,6 +392,17 @@ export default function App() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  const getCuesForCurrentSong = useCallback(() => {
+    const preset = SONG_PRESETS.find((s) => s.title === songTitle);
+    if (preset) return preset.cues;
+    const words = (songLyric || 'TOGETHER IN ONE FRAME').toUpperCase().split(/\s+/);
+    const chunks = [];
+    for (let i = 0; i < words.length; i += 3) {
+      chunks.push(words.slice(i, i + 3).join(' '));
+    }
+    return chunks.length > 0 ? chunks : ['STRIKE A POSE'];
+  }, [songTitle, songLyric]);
+
   const runSingleCountdownAndSnap = useCallback(
     async (slotIndex) => {
       setActiveSlot(slotIndex);
@@ -404,7 +411,7 @@ export default function App() {
         if (cancelAutoRef.current) return false;
         setCountdown(step);
         if (soundEnabled) playCountdownBeep(step);
-        await sleep(850);
+        await sleep(800);
       }
 
       if (cancelAutoRef.current) {
@@ -431,11 +438,62 @@ export default function App() {
     [soundEnabled, mirrorCamera, handleCaptureFrame]
   );
 
+  const runFullBoothSequence = useCallback(
+    async (startFromEmptyOnly = true) => {
+      if (cameraStatusRef.current !== 'ready') return;
+      cancelAutoRef.current = false;
+      setIsAutoRunning(true);
+      setBoothStage('capturing');
+
+      const cues = getCuesForCurrentSong();
+      const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
+      const currentCol =
+        activeRoleRef.current === 'left' ? leftPhotosRef.current : rightPhotosRef.current;
+      const emptyIndices = slotIndices.filter((i) => !currentCol[i]);
+      const queue = startFromEmptyOnly && emptyIndices.length > 0 ? emptyIndices : slotIndices;
+
+      for (let i = 0; i < queue.length; i++) {
+        if (cancelAutoRef.current) break;
+        const slotIdx = queue[i];
+        setActiveLyricCue(cues[i % cues.length]);
+        setRetakingSlot(slotIdx);
+
+        const ok = await runSingleCountdownAndSnap(slotIdx);
+        if (!ok || cancelAutoRef.current) break;
+
+        if (i < queue.length - 1) {
+          // Advance kinetic lyric mid-transition just like the video
+          const midCueIdx = Math.min(cues.length - 1, i + 1);
+          setActiveLyricCue(cues[midCueIdx]);
+          await sleep(750);
+        }
+      }
+
+      setCountdown(null);
+      setRetakingSlot(null);
+      setIsAutoRunning(false);
+
+      if (!cancelAutoRef.current) {
+        if (soundEnabled) playPrinterSound();
+        setBoothStage('dispensing');
+      } else {
+        setBoothStage(partnerOnline ? 'ready' : 'waiting');
+      }
+    },
+    [getCuesForCurrentSong, poseCount, runSingleCountdownAndSnap, soundEnabled, partnerOnline]
+  );
+
+  // Triggered when EITHER partner presses START! in live room
   const executeCoCaptureEvent = useCallback(
     async (payload) => {
       if (!payload?.eventId) return;
       if (handledCoCaptureIdsRef.current.has(payload.eventId)) return;
       handledCoCaptureIdsRef.current.add(payload.eventId);
+
+      if (payload.mode === 'session') {
+        await runFullBoothSequence(false);
+        return;
+      }
 
       cancelAutoRef.current = false;
       setIsAutoRunning(true);
@@ -445,7 +503,7 @@ export default function App() {
       setRetakingSlot(null);
       setIsAutoRunning(false);
     },
-    [poseCount, runSingleCountdownAndSnap]
+    [poseCount, runFullBoothSequence, runSingleCountdownAndSnap]
   );
 
   useEffect(() => {
@@ -461,7 +519,9 @@ export default function App() {
       onPartnerOnlineChange: (online) => {
         setPartnerOnline(online);
         if (online) {
-          showToast('Your partner joined the booth — cameras linking!');
+          setBoothStage((prev) => (prev === 'intro' || prev === 'waiting' ? 'ready' : prev));
+        } else {
+          setBoothStage((prev) => (prev === 'ready' ? 'waiting' : prev));
         }
       },
       onRemoteStreamChange: (stream) => {
@@ -483,24 +543,11 @@ export default function App() {
         liveRoomRef.current = null;
       }
     };
-  }, [hydrated, sessionCode, activeRole, executeCoCaptureEvent, showToast]);
-
-  const handleCoCaptureSingle = async () => {
-    if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
-    const payload = {
-      eventId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      slotIndex: activeSlot,
-      initiatedBy: activeRole,
-    };
-    await liveRoomRef.current?.sendCoCapture(payload);
-    executeCoCaptureEvent(payload);
-  };
+  }, [hydrated, sessionCode, activeRole, executeCoCaptureEvent]);
 
   const persistSessionNow = useCallback(
     async (overrides = {}) => {
       const seq = ++saveSeqRef.current;
-      setSyncStatus('saving');
-      setSyncError('');
 
       const { error } = await saveSessionToSupabase(sessionCode, {
         leftPhotos: leftPhotosRef.current,
@@ -529,16 +576,7 @@ export default function App() {
       if (seq !== saveSeqRef.current) {
         return !error;
       }
-
-      if (error) {
-        setSyncStatus('error');
-        setSyncError(`Sync failed: ${error.message}`);
-        return false;
-      }
-
-      setSyncStatus('saved');
-      setSyncError('');
-      return true;
+      return !error;
     },
     [
       sessionCode,
@@ -561,11 +599,9 @@ export default function App() {
 
   useEffect(() => {
     if (!hydrated || !hasUnsavedActivity) return;
-
     const timer = setTimeout(() => {
       persistSessionNow();
-    }, 550);
-
+    }, 500);
     return () => clearTimeout(timer);
   }, [
     hydrated,
@@ -592,41 +628,63 @@ export default function App() {
     songLyric,
   ]);
 
+  const handleStartTheBooth = async () => {
+    setBoothStage(partnerOnline ? 'ready' : 'waiting');
+    const saved = await persistSessionNow();
+    const shareUrl = buildShareableUrl(sessionCode);
+    window.history.replaceState(null, '', shareUrl);
+    if (saved) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2600);
+        showToast('Invite link copied — send it to your partner!');
+      } catch {
+        // Clipboard optional
+      }
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    await persistSessionNow();
+    const shareUrl = buildShareableUrl(sessionCode);
+    window.history.replaceState(null, '', shareUrl);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+      showToast('Link copied!');
+    } catch {
+      showToast('Copy link from the box below.');
+    }
+  };
+
+  const handleStartTogetherSession = async () => {
+    if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
+    const payload = {
+      eventId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      mode: 'session',
+      initiatedBy: activeRole,
+    };
+    await liveRoomRef.current?.sendCoCapture(payload);
+    executeCoCaptureEvent(payload);
+  };
+
   const handleSingleShot = async () => {
     if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
     cancelAutoRef.current = false;
     setIsAutoRunning(true);
     await runSingleCountdownAndSnap(activeSlot);
     setIsAutoRunning(false);
-  };
 
-  const handleAutoSession = async () => {
-    if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
-    cancelAutoRef.current = false;
-    setIsAutoRunning(true);
-
-    const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
-    const currentCol = activeRole === 'left' ? leftPhotosRef.current : rightPhotosRef.current;
-    const emptyIndices = slotIndices.filter((i) => !currentCol[i]);
-    const queue = emptyIndices.length > 0 ? emptyIndices : slotIndices;
-
-    if (emptyIndices.length === 0) {
-      setRetakingSlot(queue[0]);
+    const col = (activeRole === 'left' ? leftPhotosRef.current : rightPhotosRef.current).slice(
+      0,
+      poseCount
+    );
+    if (col.every(Boolean)) {
+      if (soundEnabled) playPrinterSound();
+      setBoothStage('dispensing');
     }
-
-    for (let i = 0; i < queue.length; i++) {
-      if (cancelAutoRef.current) break;
-      setRetakingSlot(queue[i]);
-      const ok = await runSingleCountdownAndSnap(queue[i]);
-      if (!ok || cancelAutoRef.current) break;
-      if (i < queue.length - 1) {
-        await sleep(750);
-      }
-    }
-
-    setCountdown(null);
-    setRetakingSlot(null);
-    setIsAutoRunning(false);
   };
 
   const handleCancelCapture = () => {
@@ -648,6 +706,10 @@ export default function App() {
       );
       const nextEmpty = current.findIndex((p) => !p);
       setActiveSlot(nextEmpty !== -1 ? nextEmpty : index);
+      if (current.every(Boolean)) {
+        if (soundEnabled) playPrinterSound();
+        setBoothStage('dispensing');
+      }
     } catch {
       showToast('Could not load that image file.');
     }
@@ -680,124 +742,14 @@ export default function App() {
         setRightPhotos(next);
       }
       setRetakingSlot(null);
-      showToast(`Added ${processed.length} photo${processed.length > 1 ? 's' : ''} to strip.`);
+
+      if (next.slice(0, poseCount).every(Boolean)) {
+        if (soundEnabled) playPrinterSound();
+        setBoothStage('dispensing');
+      }
     } catch {
       showToast('One or more uploaded images could not be read.');
     }
-  };
-
-  const handleSelectSlot = (index) => {
-    setActiveSlot(index);
-    if (retakingSlot !== null && retakingSlot !== index) {
-      setRetakingSlot(null);
-    }
-  };
-
-  const handleStartRetake = (index) => {
-    setActiveSlot(index);
-    setRetakingSlot(index);
-  };
-
-  const handleCancelRetake = () => {
-    setRetakingSlot(null);
-  };
-
-  const handleSwitchRole = (nextRole) => {
-    setActiveRole(nextRole);
-    setRetakingSlot(null);
-    const col = (nextRole === 'left' ? leftPhotosRef.current : rightPhotosRef.current).slice(
-      0,
-      poseCount
-    );
-    const firstEmpty = col.findIndex((p) => !p);
-    setActiveSlot(firstEmpty >= 0 ? firstEmpty : 0);
-  };
-
-  const handleChangePoseCount = (nextCount) => {
-    markDirty();
-    setPoseCount(nextCount);
-    setLayoutId(getDefaultLayoutForCount(nextCount));
-    setRetakingSlot(null);
-    setActiveSlot((prev) => (prev >= nextCount ? 0 : prev));
-  };
-
-  const handleChangeLayoutId = (nextLayout) => {
-    markDirty();
-    setLayoutId(nextLayout);
-  };
-
-  const handleChangeFrameRatio = (nextFrameRatio) => {
-    markDirty();
-    setFrameRatio(nextFrameRatio);
-  };
-
-  const handleChangeCollageRatio = (nextCollageRatio) => {
-    markDirty();
-    setCollageRatio(nextCollageRatio);
-  };
-
-  const handleChangeFrameTheme = (nextTheme) => {
-    markDirty();
-    setFrameTheme(nextTheme);
-  };
-
-  const handleChangeShowTitle = (nextShow) => {
-    markDirty();
-    setShowTitle(nextShow);
-  };
-
-  const handleChangeStripTitle = (nextTitle) => {
-    markDirty();
-    setStripTitle(nextTitle);
-  };
-
-  const handleChangeCaptionMode = (nextMode) => {
-    markDirty();
-    setCaptionMode(nextMode);
-  };
-
-  const handleApplyGlobalFilter = (nextFilter) => {
-    markDirty();
-    const all = [nextFilter, nextFilter, nextFilter, nextFilter];
-    setGlobalFilter(nextFilter);
-    leftFiltersRef.current = all;
-    rightFiltersRef.current = all;
-    setLeftFilters(all);
-    setRightFilters(all);
-  };
-
-  const handleChangeSlotFilter = (role, index, nextFilter) => {
-    markDirty();
-    if (role === 'left') {
-      const next = [...leftFiltersRef.current];
-      next[index] = nextFilter;
-      leftFiltersRef.current = next;
-      setLeftFilters(next);
-    } else {
-      const next = [...rightFiltersRef.current];
-      next[index] = nextFilter;
-      rightFiltersRef.current = next;
-      setRightFilters(next);
-    }
-  };
-
-  const handleCopyShareLink = async () => {
-    const saved = await persistSessionNow();
-    if (!saved) {
-      showToast('Could not sync — check your Supabase connection.');
-      return false;
-    }
-
-    const shareUrl = buildShareableUrl(sessionCode);
-    window.history.replaceState(null, '', shareUrl);
-
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast(`Invite link copied! Send it to your partner.`);
-    } catch {
-      showToast(`Share URL ready in address bar.`);
-    }
-    return true;
   };
 
   const handleJoinCode = async (rawCode) => {
@@ -805,22 +757,18 @@ export default function App() {
     const { session, error } = await loadSessionFromSupabase(clean);
 
     if (error) {
-      return {
-        ok: false,
-        message: `Supabase error: ${error.message}`,
-      };
+      return { ok: false, message: `Supabase error: ${error.message}` };
     }
-
     if (!session) {
       return {
         ok: false,
-        message: `No booth found for "${clean}". Ask your partner to copy their invite link first.`,
+        message: `No booth found for "${clean}". Ask your partner to click Send The Link first.`,
       };
     }
 
     const shareUrl = buildShareableUrl(session.code);
     window.history.replaceState(null, '', shareUrl);
-    applyLoadedSession(session, `Joined booth ${clean} — your partner is on the left!`);
+    applyLoadedSession(session, `Joined ${clean}`);
     return { ok: true };
   };
 
@@ -839,25 +787,21 @@ export default function App() {
     setRightFilters(bw4);
     setGlobalFilter('bw');
     setPoseCount(4);
-    setLayoutId('strip4x2');
+    setLayoutId('twin');
     setFrameRatio('4:5');
     setCollageRatio('auto');
     setFrameTheme('none');
     setShowTitle(true);
     setStripTitle('OTHER HALF');
     setCaptionMode('single');
-    setLeftNote('Thinking of you from miles away');
-    setRightNote('Counting days until we meet');
     setActiveRole('left');
     setActiveSlot(0);
     setRetakingSlot(null);
-    setStudioStep(1);
+    setBoothStage('intro');
     setDateLabel(getTodayLabel());
     setHasUnsavedActivity(false);
-    setSyncStatus('idle');
-    setSyncError('');
     window.history.replaceState(null, '', import.meta.env.BASE_URL || '/');
-    showToast(`Started fresh booth ${freshCode}`);
+    showToast(`Fresh booth ${freshCode}`);
   };
 
   const handleDownloadPng = async () => {
@@ -886,28 +830,24 @@ export default function App() {
         dateLabel,
       });
       const link = document.createElement('a');
-      const slug1 = (city1 || 'city1').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const slug2 = (city2 || 'city2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const ratioTag =
-        collageRatio && collageRatio !== 'auto' ? `-${collageRatio.replace(':', 'x')}` : '';
-      link.download = `other-half-${slug1}-${slug2}${ratioTag}.png`;
+      link.download = `other-half-${sessionCode.toLowerCase()}.png`;
       link.href = pngUrl;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast('Your keepsake strip PNG is downloaded!');
+      showToast('High-res strip downloaded!');
     } catch {
-      showToast('Could not export PNG. Please try again.');
+      showToast('Could not export PNG.');
     } finally {
       setIsExporting(false);
     }
   };
 
-  const leftCount = leftPhotos.slice(0, poseCount).filter(Boolean).length;
-  const rightCount = rightPhotos.slice(0, poseCount).filter(Boolean).length;
+  const shareUrl = buildShareableUrl(sessionCode);
+  const totalPosesLabel = `${poseCount * 2} POSES`;
 
   return (
-    <div className="relative min-h-screen text-[#241b18]">
+    <div className="relative min-h-screen bg-[#f6f2ed] text-[#181615]">
       <div className="film-grain-overlay" aria-hidden="true" />
 
       {flashId > 0 && (
@@ -917,158 +857,266 @@ export default function App() {
         />
       )}
 
-      {/* Romantic Vintage Header */}
-      <header className="relative z-10 border-b border-[#8b2635]/10 bg-[#fffdf9]/70 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
+      {/* Minimal Top Bar */}
+      <header className="relative z-10">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-10">
           <button
             type="button"
-            onClick={() => setShowWelcome(true)}
-            className="flex items-center gap-2 text-left"
+            onClick={() => setBoothStage('intro')}
+            className="font-mono-meta text-xs tracking-wider text-[#5c5651] hover:text-[#181615]"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#8b2635] text-white shadow-2xs">
-              <Heart className="h-3.5 w-3.5 fill-current" />
-            </span>
-            <span className="font-editorial text-2xl font-medium tracking-[0.1em] text-[#241b18]">
-              OTHER HALF
-            </span>
+            other half
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!showWelcome && (
-              <div className="inline-flex rounded-full border border-[#8b2635]/15 bg-[#fdf8f6] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleSwitchRole('left')}
-                  className={`font-mono-meta rounded-full px-3 py-1 text-[10px] tracking-[0.12em] uppercase transition ${
-                    activeRole === 'left'
-                      ? 'bg-[#8b2635] text-white'
-                      : 'text-[#756762] hover:text-[#241b18]'
-                  }`}
-                >
-                  P1 · Left
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchRole('right')}
-                  className={`font-mono-meta rounded-full px-3 py-1 text-[10px] tracking-[0.12em] uppercase transition ${
-                    activeRole === 'right'
-                      ? 'bg-[#8b2635] text-white'
-                      : 'text-[#756762] hover:text-[#241b18]'
-                  }`}
-                >
-                  P2 · Right
-                </button>
-              </div>
-            )}
-
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setIsJoinOpen(true)}
-              className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#8b2635]/20 bg-white px-3.5 py-1.5 text-[10px] tracking-[0.12em] text-[#6d242f] uppercase transition hover:border-[#8b2635] hover:bg-[#fdf6f5]"
+              className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white/80 px-3 py-1 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase transition hover:border-[#181615]"
             >
-              <KeyRound className="h-3 w-3" />
+              <KeyRound className="h-2.5 w-2.5" />
               Join Code
             </button>
 
-            {!showWelcome && (
-              <button
-                type="button"
-                onClick={handleResetSession}
-                className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#241b18]/12 bg-white/70 px-3 py-1.5 text-[10px] tracking-[0.12em] text-[#756762] uppercase transition hover:border-[#241b18]/35 hover:text-[#241b18]"
-                title="Start a brand new strip"
-              >
-                <RotateCcw className="h-3 w-3" />
-                New
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleResetSession}
+              className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-[#181615]/15 bg-white/80 px-3 py-1 text-[9px] tracking-[0.14em] text-[#5c5651] uppercase transition hover:border-[#181615] hover:text-[#181615]"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              New
+            </button>
           </div>
         </div>
       </header>
 
       {toast && (
-        <div className="pointer-events-none fixed top-20 right-6 z-50 rounded-full bg-[#241b18] px-5 py-2.5 text-xs tracking-wide text-[#fbf6f2] shadow-lg">
+        <div className="pointer-events-none fixed top-16 right-6 z-50 rounded-full bg-[#181615] px-4 py-2 text-[11px] tracking-wide text-white shadow-lg">
           {toast}
         </div>
       )}
 
-      {/* WELCOME CURTAIN: Cute Vintage Couple Entry Screen */}
-      {showWelcome ? (
-        <main className="relative z-10 mx-auto flex min-h-[calc(100vh-72px)] max-w-4xl flex-col items-center justify-center px-5 py-12 text-center">
-          <div className="animate-step-in ticket-card relative w-full max-w-xl rounded-[2rem] border border-[#8b2635]/15 bg-[#fffdf9]/92 p-8 sm:p-11">
-            <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-[#f6e6e4] px-3.5 py-1 text-[#8b2635]">
-              <Sparkles className="h-3 w-3" />
-              <span className="font-mono-meta text-[9px] font-medium tracking-[0.2em] uppercase">
-                Long-Distance Vintage Photobooth
-              </span>
-            </div>
+      {/* 3-COLUMN EDITORIAL PHOTOBOOTH STAGE (Matches Reference Video Layout) */}
+      <main className="relative z-10 mx-auto flex min-h-[calc(100vh-76px)] max-w-6xl items-center px-6 py-6 sm:px-10">
+        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[290px_1fr_290px] lg:gap-8">
+          {/* LEFT COLUMN: Dynamic Editorial Prompt & Single Primary CTA */}
+          <div className="order-1">
+            {boothStage === 'intro' && (
+              <div key="stage-intro" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                  {totalPosesLabel}
+                  <br />
+                  1 SONG
+                  <br />
+                  TOGETHER
+                </h1>
+                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                  Take {poseCount} photos together from anywhere in the world. Share a link with
+                  your other half, strike your poses live, and take home matching photo strips.
+                </p>
 
-            <h1 className="font-editorial mt-4 text-4xl leading-[1.08] font-medium text-[#241b18] sm:text-5xl">
-              Two cities, one photo strip.
-            </h1>
+                <button
+                  type="button"
+                  onClick={handleStartTheBooth}
+                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                >
+                  START THE BOOTH
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
 
-            <p className="mx-auto mt-3.5 max-w-md text-sm leading-relaxed text-[#6e5f5a]">
-              Step inside together from miles apart — match your poses side-by-side live, snap at
-              the exact same moment, and keep a vintage strip with your song &amp; notes.
-            </p>
-
-            {/* Cute Mini Preview Polaroid Duo */}
-            <div className="animate-float-gentle mx-auto mt-7 w-44 rounded-2xl border border-[#eadbd7] bg-white p-2.5 shadow-md">
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="flex aspect-[4/5] flex-col items-center justify-center rounded-lg bg-[#f6ebe9] text-[#8b2635]">
-                  <Camera className="h-4 w-4" />
-                  <span className="font-mono-meta mt-1 text-[7px] tracking-widest uppercase">
-                    You
-                  </span>
-                </div>
-                <div className="flex aspect-[4/5] flex-col items-center justify-center rounded-lg bg-[#f3e5e3] text-[#8b2635]">
-                  <Heart className="h-4 w-4 fill-current" />
-                  <span className="font-mono-meta mt-1 text-[7px] tracking-widest uppercase">
-                    Partner
-                  </span>
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={() => runFullBoothSequence(true)}
+                    className="font-mono-meta text-[9px] tracking-[0.08em] text-[#7c756f] underline-offset-4 hover:text-[#181615] hover:underline"
+                  >
+                    or press start to take your half solo
+                  </button>
                 </div>
               </div>
-              <p className="font-editorial mt-2 text-xs tracking-widest text-[#241b18]">
-                OTHER HALF ♥
-              </p>
-            </div>
+            )}
 
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowWelcome(false);
-                  setStudioStep(1);
-                }}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#8b2635] px-7 py-3.5 text-xs font-medium tracking-[0.15em] text-white uppercase shadow-sm transition hover:bg-[#731e2b] active:scale-[0.98] sm:w-auto"
-              >
-                Start Our Booth
-                <ArrowRight className="h-4 w-4" />
-              </button>
+            {boothStage === 'waiting' && (
+              <div key="stage-waiting" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                  WAITING
+                  <br />
+                  FOR THEM
+                </h1>
+                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                  Send this link to your other half. Keep this page open — as soon as they open
+                  it, their face appears next to yours.
+                </p>
 
-              <button
-                type="button"
-                onClick={() => setIsJoinOpen(true)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#8b2635]/25 bg-[#fdf7f5] px-6 py-3.5 text-xs font-medium tracking-[0.14em] text-[#6d242f] uppercase transition hover:border-[#8b2635] hover:bg-white sm:w-auto"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                I Have an Invite Code
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      LINK COPIED!
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3.5 w-3.5" />
+                      SEND THE LINK
+                    </>
+                  )}
+                </button>
+
+                {/* Copyable Link Pill */}
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-mono-meta mt-3 flex w-full max-w-[260px] items-center justify-between gap-2 rounded border border-[#181615]/15 bg-white px-3 py-1.5 text-[9px] text-[#5c5651] hover:border-[#181615]"
+                >
+                  <span className="truncate">{shareUrl}</span>
+                  <Copy className="h-3 w-3 shrink-0" />
+                </button>
+
+                <p className="font-mono-meta mt-3 inline-flex items-center gap-1.5 text-[9px] text-[#7c756f]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+                  waiting for your other half to open the link...
+                </p>
+
+                <div className="mt-4 border-t border-[#181615]/10 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => runFullBoothSequence(true)}
+                    className="font-mono-meta text-[9px] tracking-[0.1em] text-[#5c5651] uppercase underline-offset-4 hover:text-[#181615] hover:underline"
+                  >
+                    Start My Half Solo →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {boothStage === 'ready' && (
+              <div key="stage-ready" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                  YOU&apos;RE
+                  <br />
+                  BOTH HERE
+                </h1>
+                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                  Line up your poses together. When you&apos;re ready, either of you can press
+                  start and the song plays for both of you.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={cameraStatus !== 'ready'}
+                  onClick={handleStartTogetherSession}
+                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-6 py-3 text-[10px] font-medium tracking-[0.18em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-40"
+                >
+                  START!
+                </button>
+
+                <p className="font-mono-meta mt-3 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                  {rtcStatus === 'connected' ? 'connected · live cameras synced' : 'connected'}
+                </p>
+              </div>
+            )}
+
+            {boothStage === 'capturing' && (
+              <div key="stage-capturing" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                  {totalPosesLabel}
+                  <br />
+                  TOGETHER
+                </h1>
+                <p className="font-mono-meta mt-4 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                  pose 0{activeSlot + 1} of 0{poseCount}
+                </p>
+              </div>
+            )}
+
+            {boothStage === 'dispensing' && (
+              <div key="stage-dispensing" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-4xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-[42px]">
+                  UR
+                  <br />
+                  STRIPS
+                </h1>
+                <p className="mt-4 max-w-[250px] text-xs leading-relaxed text-[#5c5651]">
+                  Fresh out of the booth. Download your high-res strip or tweak the film, frame,
+                  and notes on the right.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={handleDownloadPng}
+                  className="font-mono-meta mt-6 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {isExporting ? 'DEVELOPING...' : 'DOWNLOAD PNG'}
+                </button>
+
+                {!partnerOnline && (
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={handleCopyShareLink}
+                      className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] tracking-[0.1em] text-[#5c5651] uppercase underline-offset-4 hover:text-[#181615] hover:underline"
+                    >
+                      <Link2 className="h-3 w-3" />
+                      {copiedLink ? 'Invite Link Copied!' : 'Share Link With Partner'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </main>
-      ) : (
-        /* GUIDED INTERACTIVE STUDIO */
-        <main className="relative z-10 mx-auto max-w-6xl px-5 py-7 sm:px-8 sm:py-9">
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[430px_1fr] lg:gap-11">
-            {/* Left: Live Polaroid Strip & Camera */}
-            <div className="lg:sticky lg:top-6">
+
+          {/* CENTER COLUMN: Twin Strips Live View OR Physical Metallic Dispenser Slot */}
+          <div className="order-2 flex justify-center">
+            {boothStage === 'dispensing' ? (
+              <DispenserStage
+                leftPhotos={leftPhotos}
+                rightPhotos={rightPhotos}
+                leftFilters={leftFilters}
+                rightFilters={rightFilters}
+                globalFilter={globalFilter}
+                poseCount={poseCount}
+                frameTheme={frameTheme}
+                city1={city1}
+                city2={city2}
+                stripTitle={stripTitle}
+                showTitle={showTitle}
+                dateLabel={dateLabel}
+                onRetakeAll={() => setBoothStage(partnerOnline ? 'ready' : 'waiting')}
+              />
+            ) : (
               <PhotoStrip
                 leftPhotos={leftPhotos}
                 rightPhotos={rightPhotos}
                 leftFilters={leftFilters}
                 rightFilters={rightFilters}
                 globalFilter={globalFilter}
-                onChangeSlotFilter={handleChangeSlotFilter}
+                onChangeSlotFilter={(role, index, nextFilter) => {
+                  markDirty();
+                  if (role === 'left') {
+                    const next = [...leftFiltersRef.current];
+                    next[index] = nextFilter;
+                    leftFiltersRef.current = next;
+                    setLeftFilters(next);
+                  } else {
+                    const next = [...rightFiltersRef.current];
+                    next[index] = nextFilter;
+                    rightFiltersRef.current = next;
+                    setRightFilters(next);
+                  }
+                }}
                 poseCount={poseCount}
                 layoutId={layoutId}
                 frameRatio={frameRatio}
@@ -1082,16 +1130,20 @@ export default function App() {
                 activeRole={activeRole}
                 activeSlot={activeSlot}
                 retakingSlot={retakingSlot}
-                onSelectSlot={handleSelectSlot}
-                onStartRetake={handleStartRetake}
-                onCancelRetake={handleCancelRetake}
+                onSelectSlot={(idx) => {
+                  setActiveSlot(idx);
+                  if (retakingSlot !== null && retakingSlot !== idx) setRetakingSlot(null);
+                }}
+                onStartRetake={(idx) => {
+                  setActiveSlot(idx);
+                  setRetakingSlot(idx);
+                }}
+                onCancelRetake={() => setRetakingSlot(null)}
                 onUploadSingleSlot={handleUploadSingleSlot}
                 onUploadMultiple={handleUploadMultiple}
                 videoRef={videoRef}
                 streamRef={streamRef}
                 remoteStream={remoteStream}
-                partnerOnline={partnerOnline}
-                rtcStatus={rtcStatus}
                 cameraStatus={cameraStatus}
                 cameraError={cameraError}
                 mirrorCamera={mirrorCamera}
@@ -1102,9 +1154,7 @@ export default function App() {
                 isAutoRunning={isAutoRunning}
                 onToggleCamera={toggleCamera}
                 onStartCamera={startCamera}
-                onAutoSession={handleAutoSession}
                 onSingleShot={handleSingleShot}
-                onCoCaptureSingle={handleCoCaptureSingle}
                 onCancelCapture={handleCancelCapture}
                 city1={city1}
                 city2={city2}
@@ -1112,82 +1162,113 @@ export default function App() {
                 songLyric={songLyric}
                 dateLabel={dateLabel}
               />
-            </div>
-
-            {/* Right: Step-by-Step Interactive Wizard */}
-            <div className="min-w-0">
-              <EditorialDetails
-                studioStep={studioStep}
-                onChangeStudioStep={setStudioStep}
-                activeRole={activeRole}
-                onSwitchRole={handleSwitchRole}
-                sessionCode={sessionCode}
-                partnerOnline={partnerOnline}
-                rtcStatus={rtcStatus}
-                onReconnectLive={() => liveRoomRef.current?.reconnect()}
-                syncStatus={syncStatus}
-                syncError={syncError}
-                onCopyShareLink={handleCopyShareLink}
-                onManualSync={pullLatestFromSupabase}
-                leftCount={leftCount}
-                rightCount={rightCount}
-                onDownloadPng={handleDownloadPng}
-                isExporting={isExporting}
-                poseCount={poseCount}
-                onChangePoseCount={handleChangePoseCount}
-                layoutId={layoutId}
-                onChangeLayoutId={handleChangeLayoutId}
-                frameRatio={frameRatio}
-                onChangeFrameRatio={handleChangeFrameRatio}
-                collageRatio={collageRatio}
-                onChangeCollageRatio={handleChangeCollageRatio}
-                frameTheme={frameTheme}
-                onChangeFrameTheme={handleChangeFrameTheme}
-                showTitle={showTitle}
-                onChangeShowTitle={handleChangeShowTitle}
-                stripTitle={stripTitle}
-                onChangeStripTitle={handleChangeStripTitle}
-                captionMode={captionMode}
-                onChangeCaptionMode={handleChangeCaptionMode}
-                leftNote={leftNote}
-                rightNote={rightNote}
-                onChangeLeftNote={(val) => {
-                  markDirty();
-                  leftNoteRef.current = val;
-                  setLeftNote(val);
-                }}
-                onChangeRightNote={(val) => {
-                  markDirty();
-                  rightNoteRef.current = val;
-                  setRightNote(val);
-                }}
-                city1={city1}
-                city2={city2}
-                onChangeCity1={(val) => {
-                  markDirty();
-                  setCity1(val);
-                }}
-                onChangeCity2={(val) => {
-                  markDirty();
-                  setCity2(val);
-                }}
-                songTitle={songTitle}
-                songLyric={songLyric}
-                onChangeSongTitle={(val) => {
-                  markDirty();
-                  setSongTitle(val);
-                }}
-                onChangeSongLyric={(val) => {
-                  markDirty();
-                  setSongLyric(val);
-                }}
-                globalFilter={globalFilter}
-                onApplyGlobalFilter={handleApplyGlobalFilter}
-              />
-            </div>
+            )}
           </div>
-        </main>
-      )}
+
+          {/* RIGHT COLUMN: Giant Kinetic Lyrics During Capture OR Clean Booth Console */}
+          <div className="order-3">
+            <EditorialDetails
+              isCapturingLive={boothStage === 'capturing'}
+              activeLyricCue={activeLyricCue}
+              activeRole={activeRole}
+              onSwitchRole={(nextRole) => {
+                setActiveRole(nextRole);
+                setRetakingSlot(null);
+                const col = (
+                  nextRole === 'left' ? leftPhotosRef.current : rightPhotosRef.current
+                ).slice(0, poseCount);
+                const firstEmpty = col.findIndex((p) => !p);
+                setActiveSlot(firstEmpty >= 0 ? firstEmpty : 0);
+              }}
+              poseCount={poseCount}
+              onChangePoseCount={(nextCount) => {
+                markDirty();
+                setPoseCount(nextCount);
+                setLayoutId(nextCount === 4 ? 'twin' : getDefaultLayoutForCount(nextCount));
+                setRetakingSlot(null);
+                setActiveSlot((prev) => (prev >= nextCount ? 0 : prev));
+              }}
+              layoutId={layoutId}
+              onChangeLayoutId={(val) => {
+                markDirty();
+                setLayoutId(val);
+              }}
+              frameRatio={frameRatio}
+              onChangeFrameRatio={(val) => {
+                markDirty();
+                setFrameRatio(val);
+              }}
+              collageRatio={collageRatio}
+              onChangeCollageRatio={(val) => {
+                markDirty();
+                setCollageRatio(val);
+              }}
+              frameTheme={frameTheme}
+              onChangeFrameTheme={(val) => {
+                markDirty();
+                setFrameTheme(val);
+              }}
+              showTitle={showTitle}
+              onChangeShowTitle={(val) => {
+                markDirty();
+                setShowTitle(val);
+              }}
+              stripTitle={stripTitle}
+              onChangeStripTitle={(val) => {
+                markDirty();
+                setStripTitle(val);
+              }}
+              captionMode={captionMode}
+              onChangeCaptionMode={(val) => {
+                markDirty();
+                setCaptionMode(val);
+              }}
+              leftNote={leftNote}
+              rightNote={rightNote}
+              onChangeLeftNote={(val) => {
+                markDirty();
+                leftNoteRef.current = val;
+                setLeftNote(val);
+              }}
+              onChangeRightNote={(val) => {
+                markDirty();
+                rightNoteRef.current = val;
+                setRightNote(val);
+              }}
+              city1={city1}
+              city2={city2}
+              onChangeCity1={(val) => {
+                markDirty();
+                setCity1(val);
+              }}
+              onChangeCity2={(val) => {
+                markDirty();
+                setCity2(val);
+              }}
+              songTitle={songTitle}
+              songLyric={songLyric}
+              onChangeSongTitle={(val) => {
+                markDirty();
+                setSongTitle(val);
+              }}
+              onChangeSongLyric={(val) => {
+                markDirty();
+                setSongLyric(val);
+              }}
+              globalFilter={globalFilter}
+              onApplyGlobalFilter={(nextFilter) => {
+                markDirty();
+                const all = [nextFilter, nextFilter, nextFilter, nextFilter];
+                setGlobalFilter(nextFilter);
+                leftFiltersRef.current = all;
+                rightFiltersRef.current = all;
+                setLeftFilters(all);
+                setRightFilters(all);
+              }}
+            />
+          </div>
+        </div>
+      </main>
 
       <JoinCodeModal
         isOpen={isJoinOpen}
