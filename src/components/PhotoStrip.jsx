@@ -166,12 +166,10 @@ export function PhotoStrip({
   const hasTitle = Boolean(showTitle && cleanTitle);
 
   const hasFrameOverlay = Boolean(frameOverlayUrl && holeRect);
-  // Use the frame's own natural aspect ratio so the entire polaroid/border renders uncropped
   const effectiveSlotRatio = hasFrameOverlay
     ? holeRect.natRatio || frameMeta.ratio * (holeRect.h / holeRect.w)
     : frameMeta.ratio;
 
-  // Expand strip container so decorative frame borders, bows & bottom chins are large and clearly visible
   const outerExpandScale = hasFrameOverlay ? Math.min(1.36, Math.max(1.16, 1 / holeRect.w)) : 1;
   const baseCardMaxW = isWideCollage ? 460 : 410;
   const cardMaxW = Math.round(baseCardMaxW * outerExpandScale);
@@ -325,8 +323,8 @@ export function PhotoStrip({
             : isLiveCameraSlot || isPartnerLiveSlot
               ? 'overflow-hidden bg-[#181615]'
               : isDarkTheme
-                ? 'overflow-hidden bg-[#221f1d]'
-                : 'overflow-hidden bg-[#141312]'
+                ? 'overflow-hidden bg-[#24201e]'
+                : 'overflow-hidden bg-[#efeae4]'
         } ${isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
           isSelected
             ? isDarkTheme
@@ -604,7 +602,13 @@ export function PhotoStrip({
           <div className="relative flex h-full w-full flex-col items-center justify-center p-1.5 text-center">
             <div
               style={innerWindowStyle}
-              className={innerWindowStyle ? 'bg-[#141312]' : 'hidden'}
+              className={
+                innerWindowStyle
+                  ? isDarkTheme
+                    ? 'bg-[#24201e]'
+                    : 'bg-[#efeae4]'
+                  : 'hidden'
+              }
             />
             {hasFrameOverlay && (
               <img
@@ -614,9 +618,20 @@ export function PhotoStrip({
                 className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
             )}
-            {index === 0 && !isMyColumn && (
-              <span className="font-mono-meta relative z-20 rounded bg-white/90 px-2 py-0.5 text-[8px] font-medium tracking-wider text-[#181615] lowercase">
-                them
+            <span
+              className={`font-mono-meta relative z-20 text-[9px] tracking-[0.2em] ${
+                isDarkTheme ? 'text-white/40' : 'text-[#9b928a]'
+              }`}
+            >
+              0{index + 1}
+            </span>
+            {!isMyColumn && (
+              <span
+                className={`font-mono-meta relative z-20 mt-0.5 text-[7px] tracking-widest uppercase ${
+                  isDarkTheme ? 'text-white/30' : 'text-[#aba29a]'
+                }`}
+              >
+                {role === 'left' ? city1 || 'P1' : city2 || 'P2'}
               </span>
             )}
           </div>
