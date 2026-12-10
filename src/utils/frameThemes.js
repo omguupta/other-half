@@ -47,7 +47,7 @@ const builtFrames = Object.entries(themeModules)
 const URL_BY_ID = new Map(builtFrames.map((item) => [item.id, item.url]));
 const HOLE_CACHE = new Map();
 
-export const DEFAULT_FRAME_HOLE = { x: 0.08, y: 0.08, w: 0.84, h: 0.76 };
+export const DEFAULT_FRAME_HOLE = { x: 0.08, y: 0.07, w: 0.84, h: 0.76 };
 
 export const FRAME_THEMES = builtFrames;
 
@@ -70,7 +70,7 @@ export function getFrameOverlayUrl(frameThemeId) {
   return URL_BY_ID.get(frameThemeId) || null;
 }
 
-// Measures the exact transparent cutout window (normalized 0..1) so photos fit inside the frame border
+// Measures the transparent cutout window (normalized 0..1) so the outer frame wraps outside the full-size camera area
 export function detectFrameHoleRect(url) {
   if (!url) return Promise.resolve(null);
   if (HOLE_CACHE.has(url)) return Promise.resolve(HOLE_CACHE.get(url));
@@ -95,7 +95,6 @@ export function detectFrameHoleRect(url) {
         let maxY = 0;
         let found = false;
 
-        // Scan inner region (avoiding outer transparent margins) for the cutout window
         const startX = Math.floor(w * 0.04);
         const endX = Math.ceil(w * 0.96);
         const startY = Math.floor(h * 0.04);
@@ -120,19 +119,26 @@ export function detectFrameHoleRect(url) {
           return;
         }
 
-        // Add tiny 1.5% bleed so there is never a hairline gap between photo and frame edge
         const padX = 0.015;
         const padY = 0.015;
-        const rx = Math.max(0, minX / w - padX);
-        const ry = Math.max(0, minY / h - padY);
-        const rw = Math.min(1 - rx, (maxX - minX + 1) / w + padX * 2);
-        const rh = Math.min(1 - ry, (maxY - minY + 1) / h + padY * 2);
+        let rx = Math.max(0.02, minX / w - padX);
+        let ry = Math.max(0.02, minY / h - padY);
+        let rw = Math.min(1 - rx - 0.02, (maxX - minX + 1) / w + padX * 2);
+        let rh = Math.min(1 - ry - 0.02, (maxY - minY + 1) / h + padY * 2);
 
-        const rect =
-          rw >= 0.4 && rh >= 0.4
-            ? { x: rx, y: ry, w: rw, h: rh }
-            : DEFAULT_FRAME_HOLE;
+        // Clamp hole bounds so outer border stays proportional and never shrinks the camera viewport
+        if (rw < 0.62 || rh < 0.58) {
+          HOLE_CACHE.set(url, DEFAULT_FRAME_HOLE);
+          resolve(DEFAULT_FRAME_HOLE);
+          return;
+        }
 
+        rx = Math.min(rx, 0.19);
+        ry = Math.min(ry, 0.18);
+        rw = Math.max(0.62, Math.min(rw, 1 - rx - 0.02));
+        rh = Math.max(0.58, Math.min(rh, 1 - ry - 0.02));
+
+        const rect = { x: rx, y: ry, w: rw, h: rh };
         HOLE_CACHE.set(url, rect);
         resolve(rect);
       } catch {
