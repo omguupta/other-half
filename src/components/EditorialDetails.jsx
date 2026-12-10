@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeftRight,
   Check,
   ChevronDown,
-  Copy,
   Crop,
   Disc3,
-  Layers,
   MapPin,
   Maximize2,
   MessageSquareQuote,
@@ -86,7 +83,7 @@ export function EditorialDetails({
   onChangeFrameRatio,
   collageRatio,
   onChangeCollageRatio,
-  frameTheme,
+  frameThemeValue,
   onChangeFrameTheme,
   showTitle,
   onChangeShowTitle,
@@ -109,6 +106,7 @@ export function EditorialDetails({
   globalFilter,
   onApplyGlobalFilter,
 }) {
+  const frameTheme = frameThemeValue || 'none';
   const [selectedCategory, setSelectedCategory] = useState(
     () => FRAME_CATEGORIES[0]?.id || 'minimalist'
   );
@@ -127,10 +125,9 @@ export function EditorialDetails({
   const isPerson1 = activeRole === 'left';
   const visibleThemes = FRAME_THEMES.filter((t) => t.category === selectedCategory);
 
-  // During active booth capture, display giant kinetic synchronized lyrics just like the video!
   if (isCapturingLive) {
     return (
-      <div className="flex min-h-[260px] flex-col justify-center lg:min-h-[460px] lg:pl-6">
+      <div className="flex min-h-[220px] flex-col justify-center lg:min-h-[460px] lg:pl-6">
         <p className="font-mono-meta text-[9px] tracking-[0.22em] text-[#8b847e] uppercase">
           ♪ {songTitle || 'NOW PLAYING'}
         </p>
@@ -145,9 +142,8 @@ export function EditorialDetails({
   }
 
   return (
-    <div className="space-y-4 lg:pl-4">
-      {/* Compact, Clean Booth Console (No Form Wall) */}
-      <div className="rounded-2xl border border-[#181615]/10 bg-white/80 p-4 backdrop-blur-xs">
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-[#181615]/10 bg-white/85 p-4 backdrop-blur-xs">
         {/* 1. Pose Count & Strip Style */}
         <div className="flex items-center justify-between">
           <span className="font-mono-meta text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
@@ -228,7 +224,7 @@ export function EditorialDetails({
           </div>
         </div>
 
-        {/* 3. Soundtrack / Live Lyric Cue Song */}
+        {/* 3. Booth Soundtrack */}
         <div className="mt-4 border-t border-[#181615]/8 pt-3.5">
           <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.2em] text-[#7c756f] uppercase">
             <Disc3 className="h-3 w-3" />
@@ -261,7 +257,7 @@ export function EditorialDetails({
           </div>
         </div>
 
-        {/* 4. Collapsible Keepsake & Frame Customizer (Keeps main screen ultra-clean!) */}
+        {/* 4. Polaroid Frame Border & Customizer Drawer */}
         <div className="mt-4 border-t border-[#181615]/8 pt-3">
           <button
             type="button"
@@ -296,13 +292,21 @@ export function EditorialDetails({
                 </button>
               </div>
 
-              {/* Aesthetic Polaroid Frame Pack */}
+              {/* Aesthetic Polaroid Frame Pack with High-Contrast Preview Tiles */}
               {FRAME_CATEGORIES.length > 0 && (
                 <div>
-                  <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.18em] text-[#7c756f] uppercase">
-                    <Sparkles className="h-3 w-3" />
-                    Polaroid Frame Border
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-meta flex items-center gap-1.5 text-[9px] tracking-[0.18em] text-[#7c756f] uppercase">
+                      <Sparkles className="h-3 w-3" />
+                      Polaroid Frame Border
+                    </span>
+                    {frameTheme !== 'none' && (
+                      <span className="font-mono-meta text-[8px] text-[#2f5e3b] uppercase">
+                        Live on strip
+                      </span>
+                    )}
+                  </div>
+
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     <button
                       type="button"
@@ -332,7 +336,8 @@ export function EditorialDetails({
                     ))}
                   </div>
 
-                  <div className="mt-2 grid max-h-36 grid-cols-4 gap-1.5 overflow-y-auto pr-1">
+                  {/* High-contrast darkroom preview cards so white polaroid borders & stars stand out clearly */}
+                  <div className="mt-2 grid max-h-44 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
                     {visibleThemes.map((item) => {
                       const selected = frameTheme === item.id;
                       return (
@@ -341,16 +346,22 @@ export function EditorialDetails({
                           type="button"
                           disabled={!isPerson1}
                           onClick={() => onChangeFrameTheme(selected ? 'none' : item.id)}
-                          className={`aspect-[4/5] overflow-hidden rounded border bg-[#f4f0ec] p-0.5 ${
-                            selected ? 'border-[#181615] ring-2 ring-[#181615]' : 'border-black/10'
+                          className={`group relative aspect-[4/5] overflow-hidden rounded-lg border bg-[#262220] p-1.5 transition ${
+                            selected
+                              ? 'border-[#181615] ring-2 ring-[#181615]'
+                              : 'border-black/15 hover:border-[#181615]/60'
                           }`}
                         >
-                          <img
-                            src={item.url}
-                            alt={item.label}
-                            loading="lazy"
-                            className="h-full w-full object-contain"
-                          />
+                          <div className="relative h-full w-full">
+                            {/* Subtle mock portrait backdrop inside the cutout window */}
+                            <div className="absolute inset-[10%] rounded-[2px] bg-gradient-to-b from-[#554e49] to-[#36312e]" />
+                            <img
+                              src={item.url}
+                              alt={item.label}
+                              loading="lazy"
+                              className="relative z-10 h-full w-full object-contain drop-shadow-xs"
+                            />
+                          </div>
                         </button>
                       );
                     })}
