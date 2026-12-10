@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { getFilterCssClass } from '../utils/imageProcessing';
+import { getFilterCssClass, getFrameRatioMeta } from '../utils/imageProcessing';
 import {
   DEFAULT_FRAME_HOLE,
   detectFrameHoleRect,
@@ -14,9 +14,16 @@ export function DispenserStage({
   rightFilters,
   globalFilter,
   poseCount = 4,
+  layoutId = 'strip4x2',
+  frameRatio = '4:5',
   frameTheme = 'none',
+  captionMode = 'single',
+  leftNote = '',
+  rightNote = '',
   city1,
   city2,
+  songTitle,
+  songLyric,
   stripTitle,
   showTitle = true,
   dateLabel,
@@ -44,7 +51,12 @@ export function DispenserStage({
   const slots = Array.from({ length: poseCount }, (_, i) => i);
   const cleanTitle = (stripTitle || 'OTHER HALF').trim();
   const hasFrameOverlay = Boolean(frameOverlayUrl && holeRect);
-  const slotAspect = hasFrameOverlay ? `${(holeRect.natRatio || 0.78).toFixed(4)}` : '4 / 5';
+  const frameMeta = getFrameRatioMeta(frameRatio);
+  const isDarkTheme = layoutId === 'filmstrip' || layoutId === 'contact';
+  const isTwin = layoutId === 'twin';
+  const slotAspect = hasFrameOverlay
+    ? `${(holeRect.natRatio || 0.78).toFixed(4)}`
+    : frameMeta.cssValue;
 
   const innerWindowStyle = hasFrameOverlay
     ? {
@@ -56,62 +68,154 @@ export function DispenserStage({
       }
     : undefined;
 
-  const renderMiniStrip = (role) => {
+  const renderCell = (role, idx) => {
     const photos = role === 'left' ? leftPhotos : rightPhotos;
     const filters = role === 'left' ? leftFilters : rightFilters;
-    const cityLabel = role === 'left' ? city1 || 'YOU' : city2 || 'THEM';
+    const src = photos[idx];
+    const filterId = filters?.[idx] || globalFilter || 'bw';
+    const filterClass = getFilterCssClass(filterId);
 
     return (
-      <div className="w-[156px] shrink-0 rounded-sm border border-[#e3ddd7] bg-white p-2.5 shadow-xl sm:w-[172px]">
+      <div
+        key={`${role}-${idx}`}
+        style={{ aspectRatio: slotAspect }}
+        className={`relative w-full ${
+          hasFrameOverlay
+            ? 'bg-transparent'
+            : isDarkTheme
+              ? 'overflow-hidden bg-[#24201e]'
+              : 'overflow-hidden bg-[#efeae4]'
+        }`}
+      >
+        <div
+          style={innerWindowStyle}
+          className={
+            innerWindowStyle
+              ? `overflow-hidden ${isDarkTheme ? 'bg-[#24201e]' : 'bg-[#efeae4]'}`
+              : 'h-full w-full'
+          }
+        >
+          {src ? (
+            <img
+              src={src}
+              alt={`${role === 'left' ? city1 || 'You' : city2 || 'Them'} pose ${idx + 1}`}
+              className={`h-full w-full object-cover ${filterClass}`}
+            />
+          ) : (
+            <div
+              className={`font-mono-meta flex h-full w-full flex-col items-center justify-center text-[8px] tracking-wider uppercase ${
+                isDarkTheme ? 'text-white/40' : 'text-[#9b928a]'
+              }`}
+            >
+              <span>0{idx + 1}</span>
+              <span className="mt-0.5 text-[6px]">
+                {role === 'left' ? city1 || 'You' : city2 || 'Partner'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {hasFrameOverlay && (
+          <img
+            src={frameOverlayUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
+          />
+        )}
+      </div>
+    );
+  };
+
+  // Single Unified Couple Strip (Both partners together side-by-side in ONE strip)
+  const renderUnifiedCoupleStrip = () => {
+    const c1 = (city1 || 'YOU').toUpperCase();
+    const c2 = (city2 || 'THEM').toUpperCase();
+
+    return (
+      <div
+        className={`w-full max-w-[330px] rounded-sm border p-3.5 shadow-xl ${
+          isDarkTheme
+            ? 'border-[#2c2826] bg-[#181615] text-[#f5f2f0]'
+            : 'border-[#e3ddd7] bg-white text-[#181615]'
+        }`}
+      >
+        <div
+          className={`font-mono-meta mb-2 flex items-center justify-between text-[8px] tracking-[0.2em] uppercase ${
+            isDarkTheme ? 'text-[#a39c96]' : 'text-[#8b847e]'
+          }`}
+        >
+          <span className="truncate">{c1}</span>
+          <span className="truncate">{c2}</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {slots.map((idx) => (
+            <React.Fragment key={idx}>
+              {renderCell('left', idx)}
+              {renderCell('right', idx)}
+            </React.Fragment>
+          ))}
+        </div>
+
+        <div
+          className={`mt-3 border-t pt-2.5 text-center ${
+            isDarkTheme ? 'border-white/15' : 'border-[#ece6e1]'
+          }`}
+        >
+          {showTitle && cleanTitle && (
+            <p className="font-editorial text-lg font-medium tracking-[0.14em]">{cleanTitle}</p>
+          )}
+          <p
+            className={`font-mono-meta mt-0.5 text-[7px] tracking-[0.18em] uppercase ${
+              isDarkTheme ? 'text-[#a69f99]' : 'text-[#8b847e]'
+            }`}
+          >
+            {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {c1} ↔ {c2} · {dateLabel}
+          </p>
+
+          {captionMode === 'dual' ? (
+            <div
+              className={`mt-1.5 grid grid-cols-2 divide-x text-center ${
+                isDarkTheme ? 'divide-white/15' : 'divide-[#e6e0db]'
+              }`}
+            >
+              <p className="font-editorial line-clamp-1 px-1.5 text-[12px] italic">
+                {leftNote?.trim() ? `“${leftNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+              </p>
+              <p className="font-editorial line-clamp-1 px-1.5 text-[12px] italic">
+                {rightNote?.trim() ? `“${rightNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+              </p>
+            </div>
+          ) : (
+            <>
+              {songLyric?.trim() && (
+                <p className="font-editorial mt-1.5 line-clamp-2 text-[13px] leading-snug italic">
+                  “{songLyric.replace(/^["“]|["”]$/g, '')}”
+                </p>
+              )}
+              {songTitle?.trim() && (
+                <p className="font-mono-meta mt-1 text-[7px] tracking-[0.14em] text-[#9a938d] uppercase">
+                  ♪ {songTitle}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // Optional Separate Twin Strips (only when user explicitly picks Twin Strips layout)
+  const renderSeparateStrip = (role) => {
+    const cityLabel = role === 'left' ? city1 || 'YOU' : city2 || 'THEM';
+    return (
+      <div className="w-[152px] shrink-0 rounded-sm border border-[#e3ddd7] bg-white p-2.5 shadow-xl sm:w-[166px]">
         <div className="font-mono-meta mb-1.5 flex items-center justify-between text-[7px] tracking-[0.2em] text-[#8b847e] uppercase">
           <span className="truncate">{cityLabel}</span>
           <span>{role === 'left' ? '01' : '02'}</span>
         </div>
-
-        <div className="space-y-1.5">
-          {slots.map((idx) => {
-            const src = photos[idx];
-            const filterId = filters?.[idx] || globalFilter || 'bw';
-            const filterClass = getFilterCssClass(filterId);
-
-            return (
-              <div
-                key={`${role}-${idx}`}
-                style={{ aspectRatio: slotAspect }}
-                className={`relative w-full ${
-                  hasFrameOverlay ? 'bg-transparent' : 'overflow-hidden bg-[#1b1918]'
-                }`}
-              >
-                <div
-                  style={innerWindowStyle}
-                  className={innerWindowStyle ? 'overflow-hidden bg-[#1b1918]' : 'h-full w-full'}
-                >
-                  {src ? (
-                    <img
-                      src={src}
-                      alt={`${cityLabel} pose ${idx + 1}`}
-                      className={`h-full w-full object-cover ${filterClass}`}
-                    />
-                  ) : (
-                    <div className="font-mono-meta flex h-full w-full items-center justify-center text-[8px] text-white/40">
-                      0{idx + 1}
-                    </div>
-                  )}
-                </div>
-
-                {hasFrameOverlay && (
-                  <img
-                    src={frameOverlayUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
-
+        <div className="space-y-1.5">{slots.map((idx) => renderCell(role, idx))}</div>
         <div className="mt-2 border-t border-[#ece6e1] pt-1.5 text-center">
           {showTitle && cleanTitle && (
             <p className="font-editorial text-xs font-medium tracking-[0.14em] text-[#181615]">
@@ -148,14 +252,22 @@ export function DispenserStage({
         </div>
 
         <div className="relative mx-auto -mt-2 w-[92%] overflow-hidden rounded-b-2xl border-x border-b border-[#d5cfc9] bg-gradient-to-b from-[#dcd7d2] via-[#eae6e1] to-[#f4f1ed] px-4 pt-4 pb-8 shadow-inner">
-          <div key={printCycle} className="relative flex items-start justify-center gap-3 pt-1">
-            <div className="animate-print-strip-left origin-top">
-              {renderMiniStrip('left')}
+          {isTwin ? (
+            <div key={printCycle} className="relative flex items-start justify-center gap-3 pt-1">
+              <div className="animate-print-strip-left origin-top">
+                {renderSeparateStrip('left')}
+              </div>
+              <div className="animate-print-strip-right -ml-4 origin-top sm:-ml-2">
+                {renderSeparateStrip('right')}
+              </div>
             </div>
-            <div className="animate-print-strip-right -ml-4 origin-top sm:-ml-2">
-              {renderMiniStrip('right')}
+          ) : (
+            <div key={printCycle} className="flex justify-center pt-1">
+              <div className="animate-print-strip w-full flex justify-center origin-top">
+                {renderUnifiedCoupleStrip()}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="relative z-20 mx-auto -mt-3 h-4 w-[96%] rounded-full border border-[#c8c3be] bg-gradient-to-b from-[#ebe8e5] to-[#cbc6c1] shadow-sm" />
