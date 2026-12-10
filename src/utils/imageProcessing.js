@@ -363,9 +363,9 @@ export async function exportStripPng({
     }
   }
 
-  // Outer slot aspect ratio expands outside the inner photo cutout so photos stay at full size and exact ratio
+  // Keep the frame PNG's exact natural proportions in export so borders/bows never squash or crop
   const effectiveRatio = overlayImg
-    ? frameMeta.ratio * (hole.h / hole.w)
+    ? hole.natRatio || frameMeta.ratio * (hole.h / hole.w)
     : frameMeta.ratio;
 
   const RATIO_DIMS = {
@@ -377,11 +377,10 @@ export async function exportStripPng({
   };
 
   const targetDims = isFixedCollage ? RATIO_DIMS[collageRatio] : null;
-  // In Auto mode, expand canvas width by 1 / hole.w so the frame border sits outside the full-resolution photos
   const outW = targetDims
     ? targetDims.w
     : overlayImg
-      ? Math.round(1640 / hole.w)
+      ? Math.round(1640 / Math.max(0.68, hole.w))
       : 1640;
 
   const marginX = layout === 'postcard' ? 128 : isTwin ? 84 : 88;
@@ -411,8 +410,7 @@ export async function exportStripPng({
     const baseColW = Math.floor((availW - colGap) / 2);
     const baseCellH = Math.round(baseColW / effectiveRatio);
     if (count === 1 && layout === 'cinema') {
-      const baseCinema = Math.max(frameMeta.ratio, 1.15);
-      const cRatio = overlayImg ? baseCinema * (hole.h / hole.w) : baseCinema;
+      const cRatio = overlayImg ? effectiveRatio : Math.max(frameMeta.ratio, 1.15);
       availH = Math.round(availW / cRatio) * 2 + 36;
     } else if (count === 2 && layout === 'staggered') {
       availH = Math.round(baseCellH * 0.22) + baseCellH * 2 + rowGap;
@@ -430,8 +428,7 @@ export async function exportStripPng({
 
   if (count === 1 && layout === 'cinema') {
     const stackGap = 32;
-    const baseCinema = Math.max(frameMeta.ratio, 1.15);
-    const cRatio = overlayImg ? baseCinema * (hole.h / hole.w) : baseCinema;
+    const cRatio = overlayImg ? effectiveRatio : Math.max(frameMeta.ratio, 1.15);
     const maxH = Math.floor((availH - stackGap) / 2);
     const maxW = availW;
     const cellW = Math.min(maxW, Math.round(maxH * cRatio));
