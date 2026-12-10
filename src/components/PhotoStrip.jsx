@@ -5,6 +5,7 @@ import {
   FlipHorizontal2,
   Grid,
   ImagePlus,
+  Radio,
   RefreshCw,
   RotateCcw,
   Square,
@@ -57,6 +58,9 @@ export function PhotoStrip({
   onUploadMultiple,
   videoRef,
   streamRef,
+  remoteStream,
+  partnerOnline = false,
+  rtcStatus = 'waiting',
   cameraStatus,
   cameraError,
   mirrorCamera,
@@ -69,6 +73,7 @@ export function PhotoStrip({
   onStartCamera,
   onAutoSession,
   onSingleShot,
+  onCoCaptureSingle,
   onCancelCapture,
   city1,
   city2,
@@ -117,6 +122,18 @@ export function PhotoStrip({
     [videoRef, streamRef]
   );
 
+  const attachRemoteVideoRef = useCallback(
+    (el) => {
+      if (el && remoteStream) {
+        if (el.srcObject !== remoteStream) {
+          el.srcObject = remoteStream;
+        }
+        el.play().catch(() => {});
+      }
+    },
+    [remoteStream]
+  );
+
   const triggerSlotUpload = (e, role, index) => {
     e.stopPropagation();
     pendingUploadTarget.current = { role, index };
@@ -155,7 +172,6 @@ export function PhotoStrip({
   const hasTitle = Boolean(showTitle && cleanTitle);
 
   const hasFrameOverlay = Boolean(frameOverlayUrl && holeRect);
-  // Expand the strip container outward by 1 / hole.w so the inner camera area keeps its exact full width & height
   const outerExpandScale = hasFrameOverlay ? Math.min(1.26, 1 / holeRect.w) : 1;
   const effectiveSlotRatio = hasFrameOverlay
     ? frameMeta.ratio * (holeRect.h / holeRect.w)
@@ -167,6 +183,13 @@ export function PhotoStrip({
   const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
   const filledCount = slotIndices.filter((i) => Boolean(myPhotos[i])).length;
   const activePartnerRefPhoto = partnerPhotos?.[activeSlot] || null;
+
+  // Determine which partner slot displays the live WebRTC video stream
+  const partnerLiveSlotIndex = (() => {
+    if (!remoteStream) return -1;
+    if (!partnerPhotos?.[activeSlot]) return activeSlot;
+    return slotIndices.find((i) => !partnerPhotos?.[i]) ?? -1;
+  })();
 
   const useHorizontalGrid =
     isWideCollage && poseCount >= 2 && activeLayout !== 'cinema' && activeLayout !== 'hero3';
@@ -267,7 +290,6 @@ export function PhotoStrip({
     songLyric,
   ]);
 
-  // Camera/photo occupies the full inner cutout window while the frame border sits outside it
   const innerWindowStyle = hasFrameOverlay
     ? {
         position: 'absolute',
@@ -288,6 +310,8 @@ export function PhotoStrip({
     const isMyColumn = activeRole === role;
     const isSelected = activeRole === role && activeSlot === index;
     const isLiveCameraSlot = isMyColumn && activeSlot === index && (!photo || retakingSlot === index);
+    const isPartnerLiveSlot =
+      !isMyColumn && !photo && Boolean(remoteStream) && partnerLiveSlotIndex === index;
 
     const slotRatioNum = overrideBaseRatio
       ? hasFrameOverlay
@@ -309,7 +333,7 @@ export function PhotoStrip({
         className={`group relative w-full overflow-hidden transition-all duration-300 ${
           hasFrameOverlay
             ? 'bg-transparent'
-            : isLiveCameraSlot
+            : isLiveCameraSlot || isPartnerLiveSlot
               ? 'bg-[#1a1817]'
               : isDarkTheme
                 ? 'bg-[#221f1d]'
@@ -326,7 +350,7 @@ export function PhotoStrip({
                 : 'ring-1 ring-[#171514]/10'
         }`}
       >
-        {topTag && !isLiveCameraSlot && (
+        {topTag && !isLiveCameraSlot && !isPartnerLiveSlot && (
           <span className="font-mono-meta pointer-events-none absolute top-1.5 left-1.5 z-20 rounded bg-[#171514]/65 px-1.5 py-0.5 text-[8px] tracking-widest text-white/90 uppercase">
             {topTag}
           </span>
@@ -334,7 +358,6 @@ export function PhotoStrip({
 
         {isLiveCameraSlot ? (
           <div className="relative h-full w-full">
-            {/* Full-size Camera Viewport (Frame sits outside this box) */}
             <div
               style={innerWindowStyle}
               className={
@@ -370,7 +393,6 @@ export function PhotoStrip({
                 </div>
               )}
 
-              {/* Camera Controls anchored neatly inside the camera viewport */}
               <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-1">
                 <span className="font-mono-meta inline-flex items-center gap-1 rounded bg-[#171514]/70 px-1.5 py-0.5 text-[7px] tracking-widest text-white uppercase backdrop-blur-xs">
                   <span
@@ -378,7 +400,7 @@ export function PhotoStrip({
                       cameraStatus === 'ready' ? 'animate-pulse bg-red-400' : 'bg-[#8e8781]'
                     }`}
                   />
-                  0{index + 1} LIVE
+                  0{index + 1} YOU
                 </span>
                 {retakingSlot === index && photo && (
                   <button
@@ -493,7 +515,50 @@ export function PhotoStrip({
               )}
             </div>
 
-            {/* Decorative Frame Overlay wrapping OUTSIDE the camera area */}
+            {hasFrameOverlay && (
+              <img
+                src={frameOverlayUrl}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
+              />
+            )}
+          </div>
+        ) : isPartnerLiveSlot ? (
+          /* PARTNER'S LIVE WEBRTC CAMERA STREAM DIRECTLY INSIDE THEIR SLOT */
+          <div className="relative h-full w-full">
+            <div
+              style={innerWindowStyle}
+              className={
+                innerWindowStyle ? 'overflow-hidden bg-[#1a1817]' : 'relative h-full w-full'
+              }
+            >
+              <video
+                ref={attachRemoteVideoRef}
+                playsInline
+                muted
+                className={`h-full w-full -scale-x-100 object-cover transition-all duration-300 ${filterClass}`}
+              />
+
+              <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-1">
+                <span className="font-mono-meta inline-flex items-center gap-1 rounded bg-emerald-950/80 px-1.5 py-0.5 text-[7px] tracking-widest text-emerald-200 uppercase backdrop-blur-xs">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  0{index + 1} PARTNER
+                </span>
+              </div>
+
+              {countdown !== null && (
+                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#171514]/40 backdrop-blur-[1px]">
+                  <span
+                    key={countdown}
+                    className="font-editorial animate-countdown text-5xl font-normal text-white drop-shadow-md sm:text-6xl"
+                  >
+                    {countdown}
+                  </span>
+                </div>
+              )}
+            </div>
+
             {hasFrameOverlay && (
               <img
                 src={frameOverlayUrl}
@@ -859,19 +924,31 @@ export function PhotoStrip({
         >
           <div className="flex items-center justify-between">
             <span className="truncate">{city1 || 'CITY 01'}</span>
-            {activeRole === 'left' && (
+            {(activeRole === 'left' || (activeRole === 'right' && remoteStream)) && (
               <span
-                className={`h-1.5 w-1.5 rounded-full ${isDarkTheme ? 'bg-[#f5f2f0]' : 'bg-[#171514]'}`}
-                title="Active column"
+                className={`h-1.5 w-1.5 rounded-full ${
+                  activeRole === 'left'
+                    ? isDarkTheme
+                      ? 'bg-[#f5f2f0]'
+                      : 'bg-[#171514]'
+                    : 'animate-pulse bg-emerald-500'
+                }`}
+                title={activeRole === 'left' ? 'Your column' : 'Partner live video'}
               />
             )}
           </div>
           <div className="flex items-center justify-between">
             <span className="truncate">{city2 || 'CITY 02'}</span>
-            {activeRole === 'right' && (
+            {(activeRole === 'right' || (activeRole === 'left' && remoteStream)) && (
               <span
-                className={`h-1.5 w-1.5 rounded-full ${isDarkTheme ? 'bg-[#f5f2f0]' : 'bg-[#171514]'}`}
-                title="Active column"
+                className={`h-1.5 w-1.5 rounded-full ${
+                  activeRole === 'right'
+                    ? isDarkTheme
+                      ? 'bg-[#f5f2f0]'
+                      : 'bg-[#171514]'
+                    : 'animate-pulse bg-emerald-500'
+                }`}
+                title={activeRole === 'right' ? 'Your column' : 'Partner live video'}
               />
             )}
           </div>
@@ -965,7 +1042,7 @@ export function PhotoStrip({
         </div>
       </div>
 
-      {/* Direct In-Strip Shutter & Alignment Controls Bar */}
+      {/* Direct In-Strip Shutter, Live Co-Capture & Alignment Controls Bar */}
       <div
         style={{ maxWidth: `${cardMaxW}px` }}
         className="mt-3.5 w-full rounded-xl border border-[#171514]/14 bg-white/85 p-3 shadow-xs"
@@ -980,29 +1057,44 @@ export function PhotoStrip({
             Stop Countdown
           </button>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={cameraStatus !== 'ready'}
-              onClick={onSingleShot}
-              className="flex items-center justify-center gap-1.5 rounded-full bg-[#171514] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#f5f2f0] uppercase transition hover:bg-[#2d2927] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Camera className="h-3.5 w-3.5" />
-              Snap 0{activeSlot + 1} (3s)
-            </button>
+          <div className="space-y-2">
+            {/* Synchronized Both-Cameras Co-Capture Button when Partner is Live */}
+            {partnerOnline && (
+              <button
+                type="button"
+                disabled={cameraStatus !== 'ready'}
+                onClick={onCoCaptureSingle}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1f4d36] px-4 py-2.5 text-[10px] font-medium tracking-[0.14em] text-white uppercase shadow-xs transition hover:bg-[#173b29] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Radio className="h-3.5 w-3.5 animate-pulse" />
+                Snap Together Both Cams · 0{activeSlot + 1} (3s)
+              </button>
+            )}
 
-            <button
-              type="button"
-              disabled={cameraStatus !== 'ready'}
-              onClick={onAutoSession}
-              className="flex items-center justify-center gap-1.5 rounded-full border border-[#171514]/25 bg-[#f5f2f0] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#171514] uppercase transition hover:border-[#171514] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {filledCount === 0
-                ? `Auto ${poseCount}-Pose`
-                : filledCount < poseCount
-                  ? `Fill Left (${poseCount - filledCount})`
-                  : `Retake All ${poseCount}`}
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={cameraStatus !== 'ready'}
+                onClick={onSingleShot}
+                className="flex items-center justify-center gap-1.5 rounded-full bg-[#171514] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#f5f2f0] uppercase transition hover:bg-[#2d2927] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Solo Snap 0{activeSlot + 1}
+              </button>
+
+              <button
+                type="button"
+                disabled={cameraStatus !== 'ready'}
+                onClick={onAutoSession}
+                className="flex items-center justify-center gap-1.5 rounded-full border border-[#171514]/25 bg-[#f5f2f0] px-3.5 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#171514] uppercase transition hover:border-[#171514] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {filledCount === 0
+                  ? `Auto ${poseCount}-Pose`
+                  : filledCount < poseCount
+                    ? `Fill Left (${poseCount - filledCount})`
+                    : `Retake All ${poseCount}`}
+              </button>
+            </div>
           </div>
         )}
 
@@ -1068,6 +1160,21 @@ export function PhotoStrip({
             <ImagePlus className="h-3 w-3" />
             Upload
           </button>
+        </div>
+
+        {/* Live WebRTC Partner Status Indicator */}
+        <div className="font-mono-meta mt-2 flex items-center justify-between border-t border-[#171514]/8 pt-2 text-[8px] tracking-[0.14em] uppercase">
+          <span className="text-[#7c756f]">Live Room</span>
+          {partnerOnline ? (
+            <span className="inline-flex items-center gap-1.5 text-[#2f5e3b]">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+              {rtcStatus === 'connected'
+                ? 'Both Cams Live Connected'
+                : 'Partner Online · Linking Cam...'}
+            </span>
+          ) : (
+            <span className="text-[#8e8781]">Waiting for Partner Link</span>
+          )}
         </div>
       </div>
 
