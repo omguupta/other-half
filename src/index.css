@@ -90,6 +90,21 @@
 }
 
 /* Physical Photobooth Dispenser Printing Animations */
+@keyframes printUnifiedStrip {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-96%) rotate(0deg);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(2%) rotate(-0.8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0%) rotate(-0.5deg);
+  }
+}
+
 @keyframes printStripLeft {
   0% {
     opacity: 0.3;
@@ -121,6 +136,10 @@
     opacity: 1;
     transform: translateY(5%) rotate(2deg);
   }
+}
+
+.animate-print-strip {
+  animation: printUnifiedStrip 1.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-print-strip-left {
