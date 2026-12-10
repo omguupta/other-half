@@ -363,6 +363,11 @@ export async function exportStripPng({
     }
   }
 
+  // Outer slot aspect ratio expands outside the inner photo cutout so photos stay at full size and exact ratio
+  const effectiveRatio = overlayImg
+    ? frameMeta.ratio * (hole.h / hole.w)
+    : frameMeta.ratio;
+
   const RATIO_DIMS = {
     '9:16': { w: 1440, h: 2560 },
     '4:5': { w: 1440, h: 1800 },
@@ -372,7 +377,12 @@ export async function exportStripPng({
   };
 
   const targetDims = isFixedCollage ? RATIO_DIMS[collageRatio] : null;
-  const outW = targetDims ? targetDims.w : 1640;
+  // In Auto mode, expand canvas width by 1 / hole.w so the frame border sits outside the full-resolution photos
+  const outW = targetDims
+    ? targetDims.w
+    : overlayImg
+      ? Math.round(1640 / hole.w)
+      : 1640;
 
   const marginX = layout === 'postcard' ? 128 : isTwin ? 84 : 88;
   const headerH = isWideCollage ? 96 : 118;
@@ -399,15 +409,16 @@ export async function exportStripPng({
     availH = Math.max(320, targetDims.h - headerH - footerH);
   } else {
     const baseColW = Math.floor((availW - colGap) / 2);
-    const baseCellH = Math.round(baseColW / frameMeta.ratio);
+    const baseCellH = Math.round(baseColW / effectiveRatio);
     if (count === 1 && layout === 'cinema') {
-      const cRatio = Math.max(frameMeta.ratio, 1.15);
+      const baseCinema = Math.max(frameMeta.ratio, 1.15);
+      const cRatio = overlayImg ? baseCinema * (hole.h / hole.w) : baseCinema;
       availH = Math.round(availW / cRatio) * 2 + 36;
     } else if (count === 2 && layout === 'staggered') {
       availH = Math.round(baseCellH * 0.22) + baseCellH * 2 + rowGap;
     } else if (count === 3 && layout === 'hero3') {
       const subW = Math.floor((baseColW - 20) / 2);
-      availH = baseCellH + 24 + Math.round(subW / frameMeta.ratio);
+      availH = baseCellH + 24 + Math.round(subW / effectiveRatio);
     } else {
       const contactExtra = layout === 'contact' ? 26 * count : 0;
       availH = baseCellH * count + rowGap * (count - 1) + contactExtra;
@@ -419,7 +430,8 @@ export async function exportStripPng({
 
   if (count === 1 && layout === 'cinema') {
     const stackGap = 32;
-    const cRatio = Math.max(frameMeta.ratio, 1.15);
+    const baseCinema = Math.max(frameMeta.ratio, 1.15);
+    const cRatio = overlayImg ? baseCinema * (hole.h / hole.w) : baseCinema;
     const maxH = Math.floor((availH - stackGap) / 2);
     const maxW = availW;
     const cellW = Math.min(maxW, Math.round(maxH * cRatio));
@@ -450,8 +462,8 @@ export async function exportStripPng({
     const gapY = 22;
     const maxCellW = Math.floor((availW - gapX * (cols - 1)) / cols);
     const maxCellH = Math.floor((availH - gapY * (rowsCount - 1)) / rowsCount);
-    const cellW = Math.min(maxCellW, Math.round(maxCellH * frameMeta.ratio));
-    const cellH = Math.round(cellW / frameMeta.ratio);
+    const cellW = Math.min(maxCellW, Math.round(maxCellH * effectiveRatio));
+    const cellH = Math.round(cellW / effectiveRatio);
     const totalW = cellW * cols + gapX * (cols - 1);
     const totalH = cellH * rowsCount + gapY * (rowsCount - 1);
     const startX = marginX + Math.floor((availW - totalW) / 2);
@@ -501,8 +513,8 @@ export async function exportStripPng({
   } else if (count === 2 && layout === 'staggered') {
     const maxCellW = Math.floor((availW - colGap) / 2);
     const maxCellH = Math.floor((availH - rowGap) / 2.22);
-    const cellW = Math.min(maxCellW, Math.round(maxCellH * frameMeta.ratio));
-    const cellH = Math.round(cellW / frameMeta.ratio);
+    const cellW = Math.min(maxCellW, Math.round(maxCellH * effectiveRatio));
+    const cellH = Math.round(cellW / effectiveRatio);
     const offset = Math.round(cellH * 0.2);
     const totalW = cellW * 2 + colGap;
     const totalH = offset + cellH * 2 + rowGap;
@@ -532,11 +544,13 @@ export async function exportStripPng({
     const innerGap = 20;
     const maxColW = Math.floor((availW - colGap) / 2);
     const maxColH = availH - innerGap;
-    const colWFromH = Math.floor((maxColH + subGap / (2 * frameMeta.ratio)) * ((2 * frameMeta.ratio) / 3));
+    const colWFromH = Math.floor(
+      (maxColH + subGap / (2 * effectiveRatio)) * ((2 * effectiveRatio) / 3)
+    );
     const colW = Math.min(maxColW, colWFromH);
-    const heroH = Math.round(colW / frameMeta.ratio);
+    const heroH = Math.round(colW / effectiveRatio);
     const subW = Math.floor((colW - subGap) / 2);
-    const subH = Math.round(subW / frameMeta.ratio);
+    const subH = Math.round(subW / effectiveRatio);
     const totalW = colW * 2 + colGap;
     const totalH = heroH + innerGap + subH;
     const startX = marginX + Math.floor((availW - totalW) / 2);
@@ -560,8 +574,8 @@ export async function exportStripPng({
     const contactExtra = layout === 'contact' ? 24 : 0;
     const maxCellW = Math.floor((availW - colGap) / 2);
     const maxCellH = Math.floor((availH - rowGap * (count - 1) - contactExtra * count) / count);
-    const cellW = Math.min(maxCellW, Math.round(maxCellH * frameMeta.ratio));
-    const cellH = Math.round(cellW / frameMeta.ratio);
+    const cellW = Math.min(maxCellW, Math.round(maxCellH * effectiveRatio));
+    const cellH = Math.round(cellW / effectiveRatio);
     const totalW = cellW * 2 + colGap;
     const totalH = cellH * count + rowGap * (count - 1) + contactExtra * count;
     const startX = marginX + Math.floor((availW - totalW) / 2);
@@ -670,7 +684,6 @@ export async function exportStripPng({
       ctx.fillText(frame.label, frame.x, frame.y - 8);
     }
 
-    // Fit photo precisely inside the frame's cutout window when an aesthetic frame is active
     const px = overlayImg ? Math.round(frame.x + frame.w * hole.x) : frame.x;
     const py = overlayImg ? Math.round(frame.y + frame.h * hole.y) : frame.y;
     const pw = overlayImg ? Math.round(frame.w * hole.w) : frame.w;
