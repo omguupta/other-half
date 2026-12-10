@@ -166,18 +166,19 @@ export function PhotoStrip({
   const hasTitle = Boolean(showTitle && cleanTitle);
 
   const hasFrameOverlay = Boolean(frameOverlayUrl && holeRect);
-  const outerExpandScale = hasFrameOverlay ? Math.min(1.26, 1 / holeRect.w) : 1;
+  // Use the frame's own natural aspect ratio so the entire polaroid/border renders uncropped
   const effectiveSlotRatio = hasFrameOverlay
-    ? frameMeta.ratio * (holeRect.h / holeRect.w)
+    ? holeRect.natRatio || frameMeta.ratio * (holeRect.h / holeRect.w)
     : frameMeta.ratio;
 
-  const baseCardMaxW = isWideCollage ? 440 : 390;
+  // Expand strip container so decorative frame borders, bows & bottom chins are large and clearly visible
+  const outerExpandScale = hasFrameOverlay ? Math.min(1.36, Math.max(1.16, 1 / holeRect.w)) : 1;
+  const baseCardMaxW = isWideCollage ? 460 : 410;
   const cardMaxW = Math.round(baseCardMaxW * outerExpandScale);
 
   const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
   const activePartnerRefPhoto = partnerPhotos?.[activeSlot] || null;
 
-  // Partner live camera sits directly opposite the active slot (just like in the reference video)
   const partnerLiveSlotIndex = (() => {
     if (!remoteStream) return -1;
     if (!partnerPhotos?.[activeSlot]) return activeSlot;
@@ -202,10 +203,7 @@ export function PhotoStrip({
 
       if (poseCount === 1 && activeLayout === 'cinema') {
         const gap = 8;
-        const baseCinemaRatio = Math.max(frameMeta.ratio, 1.15);
-        const cRatio = hasFrameOverlay
-          ? baseCinemaRatio * (holeRect.h / holeRect.w)
-          : baseCinemaRatio;
+        const cRatio = hasFrameOverlay ? effectiveSlotRatio : Math.max(frameMeta.ratio, 1.15);
         const maxH = (availH - gap) / 2;
         const w = Math.floor(Math.min(availW, maxH * cRatio));
         const h = Math.floor(w / cRatio);
@@ -306,11 +304,9 @@ export function PhotoStrip({
     const isPartnerLiveSlot =
       !isMyColumn && !photo && Boolean(remoteStream) && partnerLiveSlotIndex === index;
 
-    const slotRatioNum = overrideBaseRatio
-      ? hasFrameOverlay
-        ? overrideBaseRatio * (holeRect.h / holeRect.w)
-        : overrideBaseRatio
-      : effectiveSlotRatio;
+    const slotRatioNum = hasFrameOverlay
+      ? effectiveSlotRatio
+      : overrideBaseRatio || effectiveSlotRatio;
     const aspectValue = `${slotRatioNum.toFixed(4)}`;
     const ghostPhotoForSlot = partnerPhotos?.[index] || null;
 
@@ -323,14 +319,14 @@ export function PhotoStrip({
           }
         }}
         style={{ aspectRatio: aspectValue }}
-        className={`group relative w-full overflow-hidden transition-all duration-300 ${
+        className={`group relative w-full transition-all duration-300 ${
           hasFrameOverlay
-            ? 'bg-transparent'
+            ? 'overflow-visible bg-transparent'
             : isLiveCameraSlot || isPartnerLiveSlot
-              ? 'bg-[#181615]'
+              ? 'overflow-hidden bg-[#181615]'
               : isDarkTheme
-                ? 'bg-[#221f1d]'
-                : 'bg-[#141312]'
+                ? 'overflow-hidden bg-[#221f1d]'
+                : 'overflow-hidden bg-[#141312]'
         } ${isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
           isSelected
             ? isDarkTheme
@@ -377,7 +373,6 @@ export function PhotoStrip({
                 </div>
               )}
 
-              {/* Minimal "you" pill badge */}
               <div className="absolute top-2 left-2 z-20 flex items-center gap-1">
                 <span className="font-mono-meta inline-flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-[8px] font-medium tracking-wider text-[#181615] lowercase shadow-2xs">
                   you
@@ -492,7 +487,7 @@ export function PhotoStrip({
                 src={frameOverlayUrl}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
             )}
           </div>
@@ -534,7 +529,7 @@ export function PhotoStrip({
                 src={frameOverlayUrl}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
             )}
           </div>
@@ -571,7 +566,7 @@ export function PhotoStrip({
                 src={frameOverlayUrl}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
             )}
 
@@ -606,7 +601,6 @@ export function PhotoStrip({
             )}
           </>
         ) : (
-          /* Clean Classic Dark Booth Frame Box */
           <div className="relative flex h-full w-full flex-col items-center justify-center p-1.5 text-center">
             <div
               style={innerWindowStyle}
@@ -617,7 +611,7 @@ export function PhotoStrip({
                 src={frameOverlayUrl}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-fill"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
             )}
             {index === 0 && !isMyColumn && (
@@ -726,14 +720,21 @@ export function PhotoStrip({
       );
     }
 
-    /* Default Twin Strips Side-by-Side (matches the reference video's two white strips) */
     if (isTwin) {
       return (
         <div style={wrapperStyle} className="grid grid-cols-2 gap-3">
-          <div className="space-y-2 bg-white p-2.5 shadow-sm ring-1 ring-black/6">
+          <div
+            className={`space-y-2 ${
+              hasFrameOverlay ? 'bg-transparent p-0' : 'bg-white p-2.5 shadow-sm ring-1 ring-black/6'
+            }`}
+          >
             {rows.map((r) => renderSlot('left', r))}
           </div>
-          <div className="space-y-2 bg-white p-2.5 shadow-sm ring-1 ring-black/6">
+          <div
+            className={`space-y-2 ${
+              hasFrameOverlay ? 'bg-transparent p-0' : 'bg-white p-2.5 shadow-sm ring-1 ring-black/6'
+            }`}
+          >
             {rows.map((r) => renderSlot('right', r))}
           </div>
         </div>
