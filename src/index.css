@@ -1,19 +1,9 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
-    --bg-parchment: #fbf6f2;
-    --ink-cocoa: #241b18;
-    --accent-rose: #8b2635;
-    --blush-soft: #f5e6e4;
-  }
-
   body {
-    background-color: #fbf6f2;
-    background-image:
-      radial-gradient(at 15% 10%, rgba(226, 179, 175, 0.24) 0px, transparent 50%),
-      radial-gradient(at 85% 88%, rgba(214, 183, 158, 0.22) 0px, transparent 52%);
-    color: #241b18;
+    background-color: #f6f2ed;
+    color: #181615;
     -webkit-font-smoothing: antialiased;
   }
 }
@@ -28,14 +18,8 @@
 
 .strip-shadow {
   box-shadow:
-    0 22px 50px -16px rgba(58, 32, 28, 0.16),
-    0 6px 16px -6px rgba(58, 32, 28, 0.08);
-}
-
-.ticket-card {
-  box-shadow:
-    0 18px 42px -18px rgba(72, 34, 34, 0.15),
-    0 2px 8px -2px rgba(72, 34, 34, 0.06);
+    0 24px 54px -18px rgba(24, 22, 21, 0.16),
+    0 6px 16px -6px rgba(24, 22, 21, 0.08);
 }
 
 .film-grain-overlay {
@@ -44,13 +28,13 @@
   inset: 0;
   z-index: 40;
   opacity: 0.028;
-  background-image: radial-gradient(#241b18 0.75px, transparent 0.75px);
+  background-image: radial-gradient(#181615 0.75px, transparent 0.75px);
   background-size: 14px 14px;
 }
 
 /* 6 Film Grades */
 .filter-bw {
-  filter: grayscale(100%) contrast(1.22) brightness(1.03);
+  filter: grayscale(100%) contrast(1.24) brightness(1.03);
 }
 
 .filter-color {
@@ -73,11 +57,27 @@
   filter: grayscale(100%) contrast(1.52) brightness(0.95);
 }
 
-/* Smooth Step & Booth Animations */
-@keyframes stepReveal {
+/* Smooth Editorial Stage Morph */
+@keyframes stageMorph {
   0% {
     opacity: 0;
-    transform: translateY(12px) scale(0.99);
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-stage-in {
+  animation: stageMorph 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Kinetic Song Lyric Entrance */
+@keyframes lyricSwap {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
   }
   100% {
     opacity: 1;
@@ -85,21 +85,63 @@
   }
 }
 
-.animate-step-in {
-  animation: stepReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+.animate-lyric-in {
+  animation: lyricSwap 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes floatGentle {
+/* Physical Photobooth Dispenser Printing Animations */
+@keyframes printStripLeft {
+  0% {
+    opacity: 0.3;
+    transform: translateY(-102%) rotate(0deg);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(3%) rotate(-1.8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0%) rotate(-1.5deg);
+  }
+}
+
+@keyframes printStripRight {
+  0% {
+    opacity: 0;
+    transform: translateY(-105%) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(8%) rotate(2.4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(5%) rotate(2deg);
+  }
+}
+
+.animate-print-strip-left {
+  animation: printStripLeft 1.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-print-strip-right {
+  animation: printStripRight 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
+}
+
+@keyframes slotGlow {
   0%, 100% {
-    transform: translateY(0px) rotate(-1.5deg);
+    opacity: 0.25;
   }
   50% {
-    transform: translateY(-6px) rotate(1.5deg);
+    opacity: 0.75;
   }
 }
 
-.animate-float-gentle {
-  animation: floatGentle 5s ease-in-out infinite;
+.animate-slot-glow {
+  animation: slotGlow 1.6s ease-in-out infinite;
 }
 
 @keyframes shutterFlash {
@@ -112,7 +154,7 @@
 }
 
 .animate-shutter-flash {
-  animation: shutterFlash 0.42s ease-out forwards;
+  animation: shutterFlash 0.4s ease-out forwards;
 }
 
 @keyframes countdownPop {
