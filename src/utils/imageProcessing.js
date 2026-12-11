@@ -5,8 +5,8 @@ import {
   getFrameOverlayUrl,
 } from './frameThemes';
 
-const FRAME_W = 960;
-const FRAME_H = 1280;
+const FRAME_W = 640;
+const FRAME_H = 800;
 
 export const FILM_FILTERS = [
   { id: 'bw', label: 'B&W Film', shortLabel: 'B&W', cssClass: 'filter-bw' },
@@ -133,7 +133,7 @@ export function captureVideoFrame(videoEl, { mirror = true } = {}) {
     mirror
   );
 
-  return canvas.toDataURL('image/jpeg', 0.86);
+  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 export function processUploadedImage(file) {
@@ -159,7 +159,7 @@ export function processUploadedImage(file) {
           FRAME_H,
           false
         );
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
       };
       img.src = reader.result;
     };
@@ -170,7 +170,7 @@ export function processUploadedImage(file) {
 const supabaseCompressionCache = new Map();
 
 export function compressForSupabase(dataUrl, options = {}) {
-  const { width = 540, height = 720, quality = 0.74 } =
+  const { width = 540, height = 675, quality = 0.72 } =
     typeof options === 'object' && options !== null ? options : {};
 
   return new Promise((resolve) => {
@@ -184,7 +184,7 @@ export function compressForSupabase(dataUrl, options = {}) {
       return;
     }
 
-    if (dataUrl.length < 75000 && dataUrl.startsWith('data:image/jpeg')) {
+    if (dataUrl.length < 115000 && dataUrl.startsWith('data:image/jpeg')) {
       resolve(dataUrl);
       return;
     }
