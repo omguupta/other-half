@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  FILM_FILTERS,
   getCollageRatioMeta,
   getDefaultLayoutForCount,
   getFilterCssClass,
@@ -80,12 +79,18 @@ export function PhotoStrip({
   const batchInputRef = useRef(null);
   const pendingUploadTarget = useRef({ role: 'left', index: 0 });
   const gridViewportRef = useRef(null);
+  const remoteVideoElRef = useRef(null);
+
   const [cellDims, setCellDims] = useState(null);
   const [showAlignGrid, setShowAlignGrid] = useState(true);
   const [showPartnerGhost, setShowPartnerGhost] = useState(false);
   const [holeRect, setHoleRect] = useState(null);
 
   const frameOverlayUrl = getFrameOverlayUrl(frameTheme);
+
+  // Always show current user on the left ("YOU") and partner on the right ("THEM")
+  const leftSlotRole = activeRole === 'right' ? 'right' : 'left';
+  const rightSlotRole = activeRole === 'right' ? 'left' : 'right';
 
   useEffect(() => {
     let active = true;
@@ -119,6 +124,7 @@ export function PhotoStrip({
 
   const attachRemoteVideoRef = useCallback(
     (el) => {
+      remoteVideoElRef.current = el;
       if (el && remoteStream) {
         if (el.srcObject !== remoteStream) {
           el.srcObject = remoteStream;
@@ -128,6 +134,19 @@ export function PhotoStrip({
     },
     [remoteStream]
   );
+
+  useEffect(() => {
+    const el = remoteVideoElRef.current;
+    if (!el) return;
+    if (remoteStream) {
+      if (el.srcObject !== remoteStream) {
+        el.srcObject = remoteStream;
+      }
+      el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [remoteStream]);
 
   const triggerSlotUpload = (e, role, index) => {
     e.stopPropagation();
@@ -160,8 +179,6 @@ export function PhotoStrip({
   const isDarkTheme = activeLayout === 'filmstrip' || activeLayout === 'contact';
   const isTwin = activeLayout === 'twin';
   const partnerPhotos = activeRole === 'left' ? rightPhotos : leftPhotos;
-  const myFilters = activeRole === 'left' ? leftFilters : rightFilters;
-  const activeSlotFilter = myFilters?.[activeSlot] || globalFilter || 'bw';
   const cleanTitle = (stripTitle || '').trim();
   const hasTitle = Boolean(showTitle && cleanTitle);
 
@@ -289,15 +306,15 @@ export function PhotoStrip({
       }
     : undefined;
 
-  const renderSlot = (role, index, { overrideBaseRatio = null, topTag = null } = {}) => {
-    const photo = role === 'left' ? leftPhotos[index] : rightPhotos[index];
+  const renderSlot = (dataRole, index, { overrideBaseRatio = null, topTag = null } = {}) => {
+    const photo = dataRole === 'left' ? leftPhotos[index] : rightPhotos[index];
     const slotFilter =
-      role === 'left'
+      dataRole === 'left'
         ? leftFilters?.[index] || globalFilter || 'bw'
         : rightFilters?.[index] || globalFilter || 'bw';
     const filterClass = getFilterCssClass(slotFilter);
-    const isMyColumn = activeRole === role;
-    const isSelected = activeRole === role && activeSlot === index;
+    const isMyColumn = activeRole === dataRole;
+    const isSelected = activeRole === dataRole && activeSlot === index;
     const isLiveCameraSlot = isMyColumn && activeSlot === index && (!photo || retakingSlot === index);
     const isPartnerLiveSlot =
       !isMyColumn && !photo && Boolean(remoteStream) && partnerLiveSlotIndex === index;
@@ -310,7 +327,7 @@ export function PhotoStrip({
 
     return (
       <div
-        key={`${role}-${index}`}
+        key={`${dataRole}-${index}`}
         onClick={() => {
           if (isMyColumn && !isAutoRunning) {
             onSelectSlot(index);
@@ -349,8 +366,10 @@ export function PhotoStrip({
             >
               <video
                 ref={attachVideoRef}
+                autoPlay
                 playsInline
                 muted
+                onLoadedMetadata={(e) => e.currentTarget.play().catch(() => {})}
                 className={`h-full w-full object-cover transition-all duration-300 ${filterClass} ${
                   mirrorCamera ? '-scale-x-100' : ''
                 } ${cameraStatus === 'ready' ? 'opacity-100' : 'opacity-0'}`}
@@ -409,7 +428,7 @@ export function PhotoStrip({
 
               <button
                 type="button"
-                onClick={(e) => triggerSlotUpload(e, role, index)}
+                onClick={(e) => triggerSlotUpload(e, dataRole, index)}
                 title="Upload photo"
                 className="font-mono-meta absolute bottom-1.5 left-1.5 z-20 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[7px] tracking-wider text-white/90 uppercase hover:bg-black"
               >
@@ -421,7 +440,7 @@ export function PhotoStrip({
                 title="Cycle filter"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onChangeSlotFilter(role, index, getNextFilterId(slotFilter));
+                  onChangeSlotFilter(dataRole, index, getNextFilterId(slotFilter));
                 }}
                 className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded bg-black/70 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase hover:bg-black"
               >
@@ -499,8 +518,10 @@ export function PhotoStrip({
             >
               <video
                 ref={attachRemoteVideoRef}
+                autoPlay
                 playsInline
                 muted
+                onLoadedMetadata={(e) => e.currentTarget.play().catch(() => {})}
                 className={`h-full w-full -scale-x-100 object-cover transition-all duration-300 ${filterClass}`}
               />
 
@@ -539,7 +560,7 @@ export function PhotoStrip({
             >
               <img
                 src={photo}
-                alt={`${role === 'left' ? 'Person 1' : 'Person 2'} pose ${index + 1}`}
+                alt={`${isMyColumn ? 'You' : 'Partner'} pose ${index + 1}`}
                 className={`h-full w-full object-cover transition-all duration-500 ${filterClass}`}
               />
 
@@ -550,7 +571,7 @@ export function PhotoStrip({
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectSlot(index);
-                    onChangeSlotFilter(role, index, getNextFilterId(slotFilter));
+                    onChangeSlotFilter(dataRole, index, getNextFilterId(slotFilter));
                   }}
                   className="font-mono-meta absolute right-1.5 bottom-1.5 z-20 rounded bg-black/65 px-1.5 py-0.5 text-[7px] tracking-wider text-white uppercase opacity-0 transition group-hover:opacity-100"
                 >
@@ -589,7 +610,7 @@ export function PhotoStrip({
                 </button>
                 <button
                   type="button"
-                  onClick={(e) => triggerSlotUpload(e, role, index)}
+                  onClick={(e) => triggerSlotUpload(e, dataRole, index)}
                   className="inline-flex items-center gap-1 rounded-full border border-white/50 bg-black/75 px-2.5 py-1 text-[9px] font-medium text-white"
                 >
                   <Upload className="h-2.5 w-2.5" />
@@ -631,7 +652,7 @@ export function PhotoStrip({
                   isDarkTheme ? 'text-white/30' : 'text-[#aba29a]'
                 }`}
               >
-                {role === 'left' ? city1 || 'P1' : city2 || 'P2'}
+                {city2 || 'THEM'}
               </span>
             )}
           </div>
@@ -651,11 +672,11 @@ export function PhotoStrip({
       const cinemaBaseRatio = frameRatio === '16:9' ? 16 / 9 : 16 / 10;
       return (
         <div style={wrapperStyle} className="space-y-2.5">
-          {renderSlot('left', 0, {
+          {renderSlot(leftSlotRole, 0, {
             overrideBaseRatio: cinemaBaseRatio,
             topTag: (city1 || 'YOU').toUpperCase(),
           })}
-          {renderSlot('right', 0, {
+          {renderSlot(rightSlotRole, 0, {
             overrideBaseRatio: cinemaBaseRatio,
             topTag: (city2 || 'THEM').toUpperCase(),
           })}
@@ -667,10 +688,10 @@ export function PhotoStrip({
       if (poseCount === 4) {
         return (
           <div style={wrapperStyle} className="grid grid-cols-4 gap-2">
-            {[0, 1].map((idx) => renderSlot('left', idx))}
-            {[0, 1].map((idx) => renderSlot('right', idx))}
-            {[2, 3].map((idx) => renderSlot('left', idx))}
-            {[2, 3].map((idx) => renderSlot('right', idx))}
+            {[0, 1].map((idx) => renderSlot(leftSlotRole, idx))}
+            {[0, 1].map((idx) => renderSlot(rightSlotRole, idx))}
+            {[2, 3].map((idx) => renderSlot(leftSlotRole, idx))}
+            {[2, 3].map((idx) => renderSlot(rightSlotRole, idx))}
           </div>
         );
       }
@@ -682,8 +703,8 @@ export function PhotoStrip({
           }}
           className="grid gap-2"
         >
-          {rows.map((idx) => renderSlot('left', idx))}
-          {rows.map((idx) => renderSlot('right', idx))}
+          {rows.map((idx) => renderSlot(leftSlotRole, idx))}
+          {rows.map((idx) => renderSlot(rightSlotRole, idx))}
         </div>
       );
     }
@@ -693,8 +714,8 @@ export function PhotoStrip({
         <div style={wrapperStyle} className="grid grid-cols-2 gap-1.5">
           {rows.map((r) => (
             <React.Fragment key={r}>
-              {renderSlot('left', r)}
-              {renderSlot('right', r)}
+              {renderSlot(leftSlotRole, r)}
+              {renderSlot(rightSlotRole, r)}
             </React.Fragment>
           ))}
         </div>
@@ -705,10 +726,10 @@ export function PhotoStrip({
       return (
         <div style={wrapperStyle} className="grid grid-cols-2 gap-2.5 pb-3">
           <div className="space-y-2.5">
-            {rows.map((r) => renderSlot('left', r))}
+            {rows.map((r) => renderSlot(leftSlotRole, r))}
           </div>
           <div className="mt-5 space-y-2.5">
-            {rows.map((r) => renderSlot('right', r))}
+            {rows.map((r) => renderSlot(rightSlotRole, r))}
           </div>
         </div>
       );
@@ -718,17 +739,17 @@ export function PhotoStrip({
       return (
         <div style={wrapperStyle} className="grid grid-cols-2 gap-2.5">
           <div className="space-y-2">
-            {renderSlot('left', 0)}
+            {renderSlot(leftSlotRole, 0)}
             <div className="grid grid-cols-2 gap-1.5">
-              {renderSlot('left', 1)}
-              {renderSlot('left', 2)}
+              {renderSlot(leftSlotRole, 1)}
+              {renderSlot(leftSlotRole, 2)}
             </div>
           </div>
           <div className="space-y-2">
-            {renderSlot('right', 0)}
+            {renderSlot(rightSlotRole, 0)}
             <div className="grid grid-cols-2 gap-1.5">
-              {renderSlot('right', 1)}
-              {renderSlot('right', 2)}
+              {renderSlot(rightSlotRole, 1)}
+              {renderSlot(rightSlotRole, 2)}
             </div>
           </div>
         </div>
@@ -743,14 +764,14 @@ export function PhotoStrip({
               hasFrameOverlay ? 'bg-transparent p-0' : 'bg-white p-2.5 shadow-sm ring-1 ring-black/6'
             }`}
           >
-            {rows.map((r) => renderSlot('left', r))}
+            {rows.map((r) => renderSlot(leftSlotRole, r))}
           </div>
           <div
             className={`space-y-2 ${
               hasFrameOverlay ? 'bg-transparent p-0' : 'bg-white p-2.5 shadow-sm ring-1 ring-black/6'
             }`}
           >
-            {rows.map((r) => renderSlot('right', r))}
+            {rows.map((r) => renderSlot(rightSlotRole, r))}
           </div>
         </div>
       );
@@ -765,13 +786,13 @@ export function PhotoStrip({
                 <p className="font-mono-meta mb-0.5 text-[8px] tracking-widest text-[#9a938d]">
                   0{r + 1}A
                 </p>
-                {renderSlot('left', r)}
+                {renderSlot(leftSlotRole, r)}
               </div>
               <div>
                 <p className="font-mono-meta mb-0.5 text-[8px] tracking-widest text-[#9a938d]">
                   0{r + 1}B
                 </p>
-                {renderSlot('right', r)}
+                {renderSlot(rightSlotRole, r)}
               </div>
             </React.Fragment>
           ))}
@@ -786,8 +807,8 @@ export function PhotoStrip({
       >
         {rows.map((r) => (
           <React.Fragment key={r}>
-            {renderSlot('left', r)}
-            {renderSlot('right', r)}
+            {renderSlot(leftSlotRole, r)}
+            {renderSlot(rightSlotRole, r)}
           </React.Fragment>
         ))}
       </div>
@@ -809,6 +830,9 @@ export function PhotoStrip({
         : activeLayout === 'postcard'
           ? 'px-7 pt-7 pb-8'
           : 'px-4 pt-4 pb-5 sm:px-5 sm:pt-5 sm:pb-6';
+
+  const myNote = leftSlotRole === 'left' ? leftNote : rightNote;
+  const theirNote = leftSlotRole === 'left' ? rightNote : leftNote;
 
   return (
     <div className="flex flex-col items-center">
@@ -864,8 +888,8 @@ export function PhotoStrip({
               isDarkTheme ? 'text-[#a39c96]' : 'text-[#7e7771]'
             }`}
           >
-            <span className="truncate">{city1 || 'CITY 01'}</span>
-            <span className="truncate text-right">{city2 || 'CITY 02'}</span>
+            <span className="truncate">{city1 || 'YOU'}</span>
+            <span className="truncate text-right">{city2 || 'THEM'}</span>
           </div>
         )}
 
@@ -898,8 +922,8 @@ export function PhotoStrip({
                 isDarkTheme ? 'text-[#a69f99]' : 'text-[#7c756f]'
               }`}
             >
-              {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {(city1 || 'CITY 1').toUpperCase()} ↔{' '}
-              {(city2 || 'CITY 2').toUpperCase()} · {dateLabel}
+              {poseCount === 1 ? '1 POSE' : `${poseCount} POSES`} · {(city1 || 'YOU').toUpperCase()} ↔{' '}
+              {(city2 || 'THEM').toUpperCase()} · {dateLabel}
             </p>
 
             {captionMode === 'dual' ? (
@@ -914,7 +938,7 @@ export function PhotoStrip({
                       isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
                     }`}
                   >
-                    {leftNote?.trim() ? `“${leftNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+                    {myNote?.trim() ? `“${myNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
                   </p>
                 </div>
                 <div className="px-2">
@@ -923,7 +947,7 @@ export function PhotoStrip({
                       isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#35312e]'
                     }`}
                   >
-                    {rightNote?.trim() ? `“${rightNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+                    {theirNote?.trim() ? `“${theirNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
                   </p>
                 </div>
               </div>
@@ -998,6 +1022,7 @@ export function PhotoStrip({
             <button
               type="button"
               onClick={onToggleMirror}
+              title="Flip camera horizontally"
               className="font-mono-meta inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] text-[#756f6a] uppercase hover:text-[#181615]"
             >
               <FlipHorizontal2 className="h-2.5 w-2.5" />
@@ -1006,6 +1031,7 @@ export function PhotoStrip({
             <button
               type="button"
               onClick={onToggleSound}
+              title={soundEnabled ? 'Mute shutter' : 'Unmute shutter'}
               className="font-mono-meta inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] text-[#756f6a] uppercase hover:text-[#181615]"
             >
               {soundEnabled ? <Volume2 className="h-2.5 w-2.5" /> : <VolumeX className="h-2.5 w-2.5" />}
@@ -1015,7 +1041,7 @@ export function PhotoStrip({
               type="button"
               onClick={() => batchInputRef.current?.click()}
               title="Upload photos"
-              className="font-mono-meta inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] text-[#756f6a] uppercase hover:text-[#181615]"
+              className="font-mono-meta inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] text-[#756f6a] uppercase hover:text-[#181615]"
             >
               <ImagePlus className="h-2.5 w-2.5" />
             </button>
