@@ -1,34 +1,27 @@
 import { supabase } from '../lib/supabase';
 import { normalizeCode } from './sync';
 
+// Optional: Paste free credentials from https://www.metered.ca/tools/openrelay/ if hostel Wi-Fi blocks P2P UDP
+const TURN_SERVERS = [
+  // {
+  //   urls: 'turn:global.relay.metered.ca:80',
+  //   username: 'YOUR_METERED_USERNAME',
+  //   credential: 'YOUR_METERED_PASSWORD',
+  // },
+  // {
+  //   urls: 'turn:global.relay.metered.ca:443?transport=tcp',
+  //   username: 'YOUR_METERED_USERNAME',
+  //   credential: 'YOUR_METERED_PASSWORD',
+  // },
+];
+
 const RTC_CONFIG = {
-  iceCandidatePoolSize: 10,
+  iceCandidatePoolSize: 2,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    {
-      urls: 'stun:stun.relay.metered.ca:80',
-    },
-    {
-      urls: 'turn:global.relay.metered.ca:80',
-      username: 'e8dd65b92f62d3e365b807c9',
-      credential: '3k8+2yT4m9xP7vL1',
-    },
-    {
-      urls: 'turn:global.relay.metered.ca:80?transport=tcp',
-      username: 'e8dd65b92f62d3e365b807c9',
-      credential: '3k8+2yT4m9xP7vL1',
-    },
-    {
-      urls: 'turn:global.relay.metered.ca:443',
-      username: 'e8dd65b92f62d3e365b807c9',
-      credential: '3k8+2yT4m9xP7vL1',
-    },
-    {
-      urls: 'turns:global.relay.metered.ca:443?transport=tcp',
-      username: 'e8dd65b92f62d3e365b807c9',
-      credential: '3k8+2yT4m9xP7vL1',
-    },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    ...TURN_SERVERS,
   ],
 };
 
@@ -191,7 +184,7 @@ export function createLivePartnerRoom(
             } else {
               sendSignal({ type: 'renegotiate' });
             }
-          }, 2400);
+          }, 2500);
         }
       }
     };
