@@ -8,6 +8,7 @@ import {
 } from '../utils/frameThemes';
 
 export function DispenserStage({
+  activeRole = 'left',
   leftPhotos,
   rightPhotos,
   leftFilters,
@@ -48,6 +49,10 @@ export function DispenserStage({
     };
   }, [frameOverlayUrl]);
 
+  // Always show current user on the left ("YOU") and partner on the right ("THEM")
+  const leftSlotRole = activeRole === 'right' ? 'right' : 'left';
+  const rightSlotRole = activeRole === 'right' ? 'left' : 'right';
+
   const slots = Array.from({ length: poseCount }, (_, i) => i);
   const cleanTitle = (stripTitle || 'OTHER HALF').trim();
   const hasFrameOverlay = Boolean(frameOverlayUrl && holeRect);
@@ -68,16 +73,16 @@ export function DispenserStage({
       }
     : undefined;
 
-  const renderCell = (role, idx) => {
-    const photos = role === 'left' ? leftPhotos : rightPhotos;
-    const filters = role === 'left' ? leftFilters : rightFilters;
+  const renderCell = (dataRole, visualSide, idx) => {
+    const photos = dataRole === 'left' ? leftPhotos : rightPhotos;
+    const filters = dataRole === 'left' ? leftFilters : rightFilters;
     const src = photos[idx];
     const filterId = filters?.[idx] || globalFilter || 'bw';
     const filterClass = getFilterCssClass(filterId);
 
     return (
       <div
-        key={`${role}-${idx}`}
+        key={`${dataRole}-${idx}`}
         style={{ aspectRatio: slotAspect }}
         className={`relative w-full ${
           hasFrameOverlay
@@ -98,7 +103,7 @@ export function DispenserStage({
           {src ? (
             <img
               src={src}
-              alt={`${role === 'left' ? city1 || 'You' : city2 || 'Them'} pose ${idx + 1}`}
+              alt={`${visualSide === 'left' ? city1 || 'You' : city2 || 'Them'} pose ${idx + 1}`}
               className={`h-full w-full object-cover ${filterClass}`}
             />
           ) : (
@@ -109,7 +114,7 @@ export function DispenserStage({
             >
               <span>0{idx + 1}</span>
               <span className="mt-0.5 text-[6px]">
-                {role === 'left' ? city1 || 'You' : city2 || 'Partner'}
+                {visualSide === 'left' ? city1 || 'You' : city2 || 'Partner'}
               </span>
             </div>
           )}
@@ -127,10 +132,11 @@ export function DispenserStage({
     );
   };
 
-  // Single Unified Couple Strip (Both partners together side-by-side in ONE strip)
   const renderUnifiedCoupleStrip = () => {
     const c1 = (city1 || 'YOU').toUpperCase();
     const c2 = (city2 || 'THEM').toUpperCase();
+    const myNote = leftSlotRole === 'left' ? leftNote : rightNote;
+    const theirNote = leftSlotRole === 'left' ? rightNote : leftNote;
 
     return (
       <div
@@ -152,8 +158,8 @@ export function DispenserStage({
         <div className="grid grid-cols-2 gap-2">
           {slots.map((idx) => (
             <React.Fragment key={idx}>
-              {renderCell('left', idx)}
-              {renderCell('right', idx)}
+              {renderCell(leftSlotRole, 'left', idx)}
+              {renderCell(rightSlotRole, 'right', idx)}
             </React.Fragment>
           ))}
         </div>
@@ -181,10 +187,10 @@ export function DispenserStage({
               }`}
             >
               <p className="font-editorial line-clamp-1 px-1.5 text-[12px] italic">
-                {leftNote?.trim() ? `“${leftNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+                {myNote?.trim() ? `“${myNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
               </p>
               <p className="font-editorial line-clamp-1 px-1.5 text-[12px] italic">
-                {rightNote?.trim() ? `“${rightNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
+                {theirNote?.trim() ? `“${theirNote.replace(/^["“]|["”]$/g, '')}”` : '—'}
               </p>
             </div>
           ) : (
@@ -206,16 +212,17 @@ export function DispenserStage({
     );
   };
 
-  // Optional Separate Twin Strips (only when user explicitly picks Twin Strips layout)
-  const renderSeparateStrip = (role) => {
-    const cityLabel = role === 'left' ? city1 || 'YOU' : city2 || 'THEM';
+  const renderSeparateStrip = (dataRole, visualSide) => {
+    const cityLabel = visualSide === 'left' ? city1 || 'YOU' : city2 || 'THEM';
     return (
       <div className="w-[152px] shrink-0 rounded-sm border border-[#e3ddd7] bg-white p-2.5 shadow-xl sm:w-[166px]">
         <div className="font-mono-meta mb-1.5 flex items-center justify-between text-[7px] tracking-[0.2em] text-[#8b847e] uppercase">
           <span className="truncate">{cityLabel}</span>
-          <span>{role === 'left' ? '01' : '02'}</span>
+          <span>{visualSide === 'left' ? '01' : '02'}</span>
         </div>
-        <div className="space-y-1.5">{slots.map((idx) => renderCell(role, idx))}</div>
+        <div className="space-y-1.5">
+          {slots.map((idx) => renderCell(dataRole, visualSide, idx))}
+        </div>
         <div className="mt-2 border-t border-[#ece6e1] pt-1.5 text-center">
           {showTitle && cleanTitle && (
             <p className="font-editorial text-xs font-medium tracking-[0.14em] text-[#181615]">
@@ -251,19 +258,25 @@ export function DispenserStage({
           </div>
         </div>
 
-        <div className="relative mx-auto -mt-2 w-[92%] overflow-hidden rounded-b-2xl border-x border-b border-[#d5cfc9] bg-gradient-to-b from-[#dcd7d2] via-[#eae6e1] to-[#f4f1ed] px-4 pt-4 pb-8 shadow-inner">
+        <div className="relative mx-auto -mt-2 w-[92%] overflow-hidden rounded-b-2xl border-x border-b border-[#d5cfc9] bg-gradient-to-b from-[#dcd7d2] via-[#eae6e1] to-[#f4f1ed] px-4 pt-5 pb-8 shadow-inner">
+          {/* Realistic slot mouth shadow */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-black/22 via-black/8 to-transparent"
+          />
+
           {isTwin ? (
             <div key={printCycle} className="relative flex items-start justify-center gap-3 pt-1">
               <div className="animate-print-strip-left origin-top">
-                {renderSeparateStrip('left')}
+                {renderSeparateStrip(leftSlotRole, 'left')}
               </div>
               <div className="animate-print-strip-right -ml-4 origin-top sm:-ml-2">
-                {renderSeparateStrip('right')}
+                {renderSeparateStrip(rightSlotRole, 'right')}
               </div>
             </div>
           ) : (
             <div key={printCycle} className="flex justify-center pt-1">
-              <div className="animate-print-strip w-full flex justify-center origin-top">
+              <div className="animate-print-strip flex w-full justify-center origin-top">
                 {renderUnifiedCoupleStrip()}
               </div>
             </div>
