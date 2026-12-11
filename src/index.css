@@ -61,7 +61,7 @@
 @keyframes stageMorph {
   0% {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   100% {
     opacity: 1;
@@ -70,84 +70,82 @@
 }
 
 .animate-stage-in {
-  animation: stageMorph 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stageMorph 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Kinetic Song Lyric Entrance */
+/* Zero-Flicker Kinetic Song Lyric Entrance */
 @keyframes lyricSwap {
   0% {
     opacity: 0;
-    transform: translateY(14px) scale(0.97);
+    transform: translateY(10px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .animate-lyric-in {
-  animation: lyricSwap 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  animation: lyricSwap 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Physical Photobooth Dispenser Printing Animations */
+/* Physical Photobooth Dispenser Printing Animations (No Ghosting) */
 @keyframes printUnifiedStrip {
   0% {
-    opacity: 0.25;
-    transform: translateY(-96%) rotate(0deg);
+    transform: translate3d(0, -104%, 0) rotate(0deg);
   }
-  75% {
-    opacity: 1;
-    transform: translateY(2%) rotate(-0.8deg);
+  28% {
+    transform: translate3d(0, -68%, 0) rotate(-0.15deg);
+  }
+  58% {
+    transform: translate3d(0, -32%, 0) rotate(-0.35deg);
+  }
+  86% {
+    transform: translate3d(0, 1.5%, 0) rotate(-0.6deg);
   }
   100% {
-    opacity: 1;
-    transform: translateY(0%) rotate(-0.5deg);
+    transform: translate3d(0, 0%, 0) rotate(-0.45deg);
   }
 }
 
 @keyframes printStripLeft {
   0% {
-    opacity: 0.3;
-    transform: translateY(-102%) rotate(0deg);
+    transform: translate3d(0, -104%, 0) rotate(0deg);
   }
-  75% {
-    opacity: 1;
-    transform: translateY(3%) rotate(-1.8deg);
+  84% {
+    transform: translate3d(0, 2%, 0) rotate(-1.7deg);
   }
   100% {
-    opacity: 1;
-    transform: translateY(0%) rotate(-1.5deg);
+    transform: translate3d(0, 0%, 0) rotate(-1.4deg);
   }
 }
 
 @keyframes printStripRight {
   0% {
-    opacity: 0;
-    transform: translateY(-105%) rotate(0deg);
+    transform: translate3d(0, -106%, 0) rotate(0deg);
   }
-  15% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-    transform: translateY(8%) rotate(2.4deg);
+  84% {
+    transform: translate3d(0, 7%, 0) rotate(2.3deg);
   }
   100% {
-    opacity: 1;
-    transform: translateY(5%) rotate(2deg);
+    transform: translate3d(0, 5%, 0) rotate(1.9deg);
   }
 }
 
 .animate-print-strip {
-  animation: printUnifiedStrip 1.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+  animation: printUnifiedStrip 2.15s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-print-strip-left {
-  animation: printStripLeft 1.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+  animation: printStripLeft 1.95s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-print-strip-right {
-  animation: printStripRight 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
+  will-change: transform;
+  animation: printStripRight 2.05s cubic-bezier(0.16, 1, 0.3, 1) 0.55s both;
 }
 
 @keyframes slotGlow {
@@ -165,7 +163,7 @@
 
 @keyframes shutterFlash {
   0% {
-    opacity: 0.92;
+    opacity: 0.88;
   }
   100% {
     opacity: 0;
@@ -173,17 +171,17 @@
 }
 
 .animate-shutter-flash {
-  animation: shutterFlash 0.4s ease-out forwards;
+  animation: shutterFlash 0.38s ease-out forwards;
 }
 
 @keyframes countdownPop {
   0% {
     opacity: 0;
-    transform: scale(0.65);
+    transform: scale(0.72);
   }
   35% {
     opacity: 1;
-    transform: scale(1.08);
+    transform: scale(1.05);
   }
   100% {
     opacity: 1;
@@ -192,5 +190,6 @@
 }
 
 .animate-countdown {
-  animation: countdownPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+  animation: countdownPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
