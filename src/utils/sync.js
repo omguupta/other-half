@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { compressForSupabase, getDefaultLayoutForCount } from './imageProcessing';
+import { compressForSupabase } from './imageProcessing';
 
 export function generateSessionCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -28,88 +28,45 @@ export function buildShareableUrl(code) {
   return url.toString();
 }
 
-function parseStudioMeta(rawFilterMode) {
-  const fallback = {
-    globalFilter: 'bw',
-    leftFilters: ['bw', 'bw', 'bw', 'bw'],
-    rightFilters: ['bw', 'bw', 'bw', 'bw'],
-    poseCount: 4,
-    layoutId: 'strip4x2',
-    frameRatio: '4:5',
-    collageRatio: 'auto',
-    frameTheme: 'none',
-    showTitle: true,
-    stripTitle: 'OTHER HALF',
-    captionMode: 'single',
-    leftNote: 'Thinking of you from miles away',
-    rightNote: 'Counting days until we meet',
-  };
-
-  if (!rawFilterMode || typeof rawFilterMode !== 'string') {
-    return fallback;
-  }
-
-  if (rawFilterMode.trim().startsWith('{')) {
-    try {
-      const parsed = JSON.parse(rawFilterMode);
-      const count = Math.max(1, Math.min(4, Number(parsed.poseCount) || 4));
-      const g = parsed.globalFilter || 'bw';
-      return {
-        globalFilter: g,
-        leftFilters: Array.isArray(parsed.leftFilters) ? parsed.leftFilters : [g, g, g, g],
-        rightFilters: Array.isArray(parsed.rightFilters) ? parsed.rightFilters : [g, g, g, g],
-        poseCount: count,
-        layoutId: parsed.layoutId || getDefaultLayoutForCount(count),
-        frameRatio: parsed.frameRatio || '4:5',
-        collageRatio: parsed.collageRatio || parsed.aspectRatio || 'auto',
-        frameTheme: parsed.frameTheme || 'none',
-        showTitle: parsed.showTitle !== undefined ? Boolean(parsed.showTitle) : true,
-        stripTitle: parsed.stripTitle !== undefined ? parsed.stripTitle : 'OTHER HALF',
-        captionMode: parsed.captionMode === 'dual' ? 'dual' : 'single',
-        leftNote: parsed.leftNote ?? fallback.leftNote,
-        rightNote: parsed.rightNote ?? fallback.rightNote,
-      };
-    } catch {
-      return fallback;
-    }
-  }
-
-  return {
-    ...fallback,
-    globalFilter: rawFilterMode,
-    leftFilters: [rawFilterMode, rawFilterMode, rawFilterMode, rawFilterMode],
-    rightFilters: [rawFilterMode, rawFilterMode, rawFilterMode, rawFilterMode],
-  };
-}
-
 function mapRowToSession(row) {
   if (!row) return null;
-  const meta = parseStudioMeta(row.filter_mode);
   return {
     code: normalizeCode(row.code),
     leftPhotos: Array.isArray(row.left_photos) ? row.left_photos : [null, null, null, null],
     rightPhotos: Array.isArray(row.right_photos) ? row.right_photos : [null, null, null, null],
-    city1: row.city1 ?? 'NEW YORK',
-    city2: row.city2 ?? 'SEOUL',
-    songTitle: row.song_title ?? 'Mitski — My Love Mine All Mine',
+    leftFilters: Array.isArray(row.left_filters) ? row.left_filters : ['bw', 'bw', 'bw', 'bw'],
+    rightFilters: Array.isArray(row.right_filters) ? row.right_filters : ['bw', 'bw', 'bw', 'bw'],
+    globalFilter: row.global_filter ?? 'bw',
+    poseCount: row.pose_count ?? 4,
+    layoutId: row.layout_id ?? 'strip4x2',
+    frameRatio: row.frame_ratio ?? '4:5',
+    collageRatio: row.collage_ratio ?? 'auto',
+    frameTheme: row.frame_theme ?? 'none',
+    showTitle: row.show_title !== undefined ? Boolean(row.show_title) : true,
+    stripTitle: row.strip_title ?? 'OTHER HALF',
+    captionMode: row.caption_mode ?? 'single',
+    leftNote: row.left_note ?? '',
+    rightNote: row.right_note ?? '',
+    city1: row.city1 ?? 'YOU',
+    city2: row.city2 ?? 'THEM',
+    songTitle: row.song_title ?? 'Wham! — Last Christmas',
     songLyric:
-      row.song_lyric ?? 'Nothing in the world belongs to me, but my love mine, all mine',
-    globalFilter: meta.globalFilter,
-    leftFilters: meta.leftFilters,
-    rightFilters: meta.rightFilters,
-    poseCount: meta.poseCount,
-    layoutId: meta.layoutId,
-    frameRatio: meta.frameRatio,
-    collageRatio: meta.collageRatio,
-    frameTheme: meta.frameTheme,
-    showTitle: meta.showTitle,
-    stripTitle: meta.stripTitle,
-    captionMode: meta.captionMode,
-    leftNote: meta.leftNote,
-    rightNote: meta.rightNote,
+      row.song_lyric ??
+      'Once bitten and twice shy, I keep my distance but you still catch my eye',
     dateLabel: row.date_label ?? '',
     updatedAt: row.updated_at,
   };
+}
+
+export function formatSupabaseError(error) {
+  if (!error) return '';
+  if (error.code === 'PGRST205' || error.code === '42P01') {
+    return 'Supabase table "public.sessions" not found — run supabase-schema.sql in Supabase SQL Editor.';
+  }
+  if (error.code === '42501') {
+    return `Permission denied on "public.sessions" (42501): ${error.message}`;
+  }
+  return `Supabase sync failed${error.code ? ` (${error.code})` : ''}: ${error.message}`;
 }
 
 export async function loadSessionFromSupabase(code) {
@@ -128,46 +85,71 @@ export async function loadSessionFromSupabase(code) {
   return { session: mapRowToSession(data), error: null };
 }
 
-export async function saveSessionToSupabase(code, sessionState) {
+export async function saveSessionToSupabase(code, sessionState, writerRole = 'both') {
   const clean = normalizeCode(code);
   if (!clean) return { error: new Error('Missing session code') };
+
+  // Ensure row exists without overwriting partner's existing photos
+  await supabase
+    .from('sessions')
+    .upsert({ code: clean }, { onConflict: 'code', ignoreDuplicates: true });
+
+  const nowIso = new Date().toISOString();
+
+  if (writerRole === 'left') {
+    const compressedLeft = await Promise.all(
+      (sessionState.leftPhotos || [null, null, null, null]).map(compressForSupabase)
+    );
+    const { error } = await supabase
+      .from('sessions')
+      .update({
+        left_photos: compressedLeft,
+        city1: sessionState.city1 ?? 'YOU',
+        city2: sessionState.city2 ?? 'THEM',
+        song_title: sessionState.songTitle ?? '',
+        song_lyric: sessionState.songLyric ?? '',
+        filter_mode: sessionState.globalFilter ?? 'bw',
+        date_label: sessionState.dateLabel ?? '',
+        updated_at: nowIso,
+      })
+      .eq('code', clean);
+    return { error };
+  }
+
+  if (writerRole === 'right') {
+    const compressedRight = await Promise.all(
+      (sessionState.rightPhotos || [null, null, null, null]).map(compressForSupabase)
+    );
+    const { error } = await supabase
+      .from('sessions')
+      .update({
+        right_photos: compressedRight,
+        updated_at: nowIso,
+      })
+      .eq('code', clean);
+    return { error };
+  }
 
   const [compressedLeft, compressedRight] = await Promise.all([
     Promise.all((sessionState.leftPhotos || [null, null, null, null]).map(compressForSupabase)),
     Promise.all((sessionState.rightPhotos || [null, null, null, null]).map(compressForSupabase)),
   ]);
 
-  const packedMeta = JSON.stringify({
-    v: 6,
-    globalFilter: sessionState.globalFilter ?? 'bw',
-    leftFilters: sessionState.leftFilters ?? ['bw', 'bw', 'bw', 'bw'],
-    rightFilters: sessionState.rightFilters ?? ['bw', 'bw', 'bw', 'bw'],
-    poseCount: sessionState.poseCount ?? 4,
-    layoutId: sessionState.layoutId ?? 'strip4x2',
-    frameRatio: sessionState.frameRatio ?? '4:5',
-    collageRatio: sessionState.collageRatio ?? 'auto',
-    frameTheme: sessionState.frameTheme ?? 'none',
-    showTitle: sessionState.showTitle ?? true,
-    stripTitle: sessionState.stripTitle ?? 'OTHER HALF',
-    captionMode: sessionState.captionMode ?? 'single',
-    leftNote: sessionState.leftNote ?? '',
-    rightNote: sessionState.rightNote ?? '',
-  });
+  const { error } = await supabase
+    .from('sessions')
+    .update({
+      left_photos: compressedLeft,
+      right_photos: compressedRight,
+      city1: sessionState.city1 ?? 'YOU',
+      city2: sessionState.city2 ?? 'THEM',
+      song_title: sessionState.songTitle ?? '',
+      song_lyric: sessionState.songLyric ?? '',
+      filter_mode: sessionState.globalFilter ?? 'bw',
+      date_label: sessionState.dateLabel ?? '',
+      updated_at: nowIso,
+    })
+    .eq('code', clean);
 
-  const payload = {
-    code: clean,
-    left_photos: compressedLeft,
-    right_photos: compressedRight,
-    city1: sessionState.city1 ?? 'NEW YORK',
-    city2: sessionState.city2 ?? 'SEOUL',
-    song_title: sessionState.songTitle ?? '',
-    song_lyric: sessionState.songLyric ?? '',
-    filter_mode: packedMeta,
-    date_label: sessionState.dateLabel ?? '',
-    updated_at: new Date().toISOString(),
-  };
-
-  const { error } = await supabase.from('sessions').upsert(payload, { onConflict: 'code' });
   return { error };
 }
 
