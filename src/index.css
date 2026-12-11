@@ -18,18 +18,8 @@
 
 .strip-shadow {
   box-shadow:
-    0 24px 54px -18px rgba(24, 22, 21, 0.16),
-    0 6px 16px -6px rgba(24, 22, 21, 0.08);
-}
-
-.film-grain-overlay {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  opacity: 0.028;
-  background-image: radial-gradient(#181615 0.75px, transparent 0.75px);
-  background-size: 14px 14px;
+    0 20px 44px -16px rgba(24, 22, 21, 0.14),
+    0 4px 12px -4px rgba(24, 22, 21, 0.06);
 }
 
 /* 6 Film Grades */
@@ -61,51 +51,51 @@
 @keyframes stageMorph {
   0% {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-stage-in {
-  animation: stageMorph 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stageMorph 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Zero-Flicker Kinetic Song Lyric Entrance */
 @keyframes lyricSwap {
   0% {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translate3d(0, 10px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-lyric-in {
   will-change: transform, opacity;
-  animation: lyricSwap 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: lyricSwap 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Physical Photobooth Dispenser Printing Animations (No Ghosting) */
+/* Physical Photobooth Dispenser Printing Animations */
 @keyframes printUnifiedStrip {
   0% {
     transform: translate3d(0, -104%, 0) rotate(0deg);
   }
-  28% {
-    transform: translate3d(0, -68%, 0) rotate(-0.15deg);
+  30% {
+    transform: translate3d(0, -66%, 0) rotate(-0.15deg);
   }
-  58% {
-    transform: translate3d(0, -32%, 0) rotate(-0.35deg);
+  62% {
+    transform: translate3d(0, -30%, 0) rotate(-0.35deg);
   }
-  86% {
-    transform: translate3d(0, 1.5%, 0) rotate(-0.6deg);
+  88% {
+    transform: translate3d(0, 1.5%, 0) rotate(-0.55deg);
   }
   100% {
-    transform: translate3d(0, 0%, 0) rotate(-0.45deg);
+    transform: translate3d(0, 0%, 0) rotate(-0.4deg);
   }
 }
 
@@ -135,7 +125,7 @@
 
 .animate-print-strip {
   will-change: transform;
-  animation: printUnifiedStrip 2.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: printUnifiedStrip 2.1s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-print-strip-left {
@@ -163,7 +153,7 @@
 
 @keyframes shutterFlash {
   0% {
-    opacity: 0.88;
+    opacity: 0.85;
   }
   100% {
     opacity: 0;
@@ -171,17 +161,17 @@
 }
 
 .animate-shutter-flash {
-  animation: shutterFlash 0.38s ease-out forwards;
+  animation: shutterFlash 0.35s ease-out forwards;
 }
 
 @keyframes countdownPop {
   0% {
     opacity: 0;
-    transform: scale(0.72);
+    transform: scale(0.75);
   }
   35% {
     opacity: 1;
-    transform: scale(1.05);
+    transform: scale(1.04);
   }
   100% {
     opacity: 1;
@@ -191,5 +181,5 @@
 
 .animate-countdown {
   will-change: transform, opacity;
-  animation: countdownPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: countdownPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
