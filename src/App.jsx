@@ -159,8 +159,9 @@ export default function App() {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 1280 },
-          height: { ideal: 960 },
+          width: { ideal: 720, max: 960 },
+          height: { ideal: 960, max: 1280 },
+          frameRate: { ideal: 24, max: 30 },
         },
         audio: false,
       });
@@ -277,37 +278,34 @@ export default function App() {
     };
   }, [applyLoadedSession]);
 
+  const arraysShallowEqual = (a, b) => {
+    if (a === b) return true;
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  };
+
   const applyRemotePartnerUpdate = useCallback((remote) => {
     if (!remote) return;
-    if (Date.now() - lastLocalMutationAtRef.current < 1400) return;
+    if (Date.now() - lastLocalMutationAtRef.current < 1600) return;
 
     if (activeRoleRef.current === 'left') {
-      if (
-        Array.isArray(remote.rightPhotos) &&
-        JSON.stringify(remote.rightPhotos) !== JSON.stringify(rightPhotosRef.current)
-      ) {
+      if (!arraysShallowEqual(remote.rightPhotos, rightPhotosRef.current)) {
         setRightPhotos(remote.rightPhotos);
       }
-      if (
-        Array.isArray(remote.rightFilters) &&
-        JSON.stringify(remote.rightFilters) !== JSON.stringify(rightFiltersRef.current)
-      ) {
+      if (!arraysShallowEqual(remote.rightFilters, rightFiltersRef.current)) {
         setRightFilters(remote.rightFilters);
       }
       if (remote.rightNote !== undefined && remote.rightNote !== rightNoteRef.current) {
         setRightNote(remote.rightNote);
       }
     } else {
-      if (
-        Array.isArray(remote.leftPhotos) &&
-        JSON.stringify(remote.leftPhotos) !== JSON.stringify(leftPhotosRef.current)
-      ) {
+      if (!arraysShallowEqual(remote.leftPhotos, leftPhotosRef.current)) {
         setLeftPhotos(remote.leftPhotos);
       }
-      if (
-        Array.isArray(remote.leftFilters) &&
-        JSON.stringify(remote.leftFilters) !== JSON.stringify(leftFiltersRef.current)
-      ) {
+      if (!arraysShallowEqual(remote.leftFilters, leftFiltersRef.current)) {
         setLeftFilters(remote.leftFilters);
       }
       if (remote.leftNote !== undefined && remote.leftNote !== leftNoteRef.current) {
@@ -346,7 +344,7 @@ export default function App() {
       if (document.visibilityState === 'visible') {
         pullLatestFromSupabase();
       }
-    }, 3000);
+    }, 5000);
 
     return () => {
       unsubscribe();
@@ -468,7 +466,7 @@ export default function App() {
       const emptyIndices = slotIndices.filter((i) => !currentCol[i]);
       const queue = startFromEmptyOnly && emptyIndices.length > 0 ? emptyIndices : slotIndices;
 
-      const poseDurationMs = 3 * 850 + 750; // 3300ms per pose, wall-clock locked
+      const poseDurationMs = 3 * 850 + 750;
 
       for (let i = 0; i < queue.length; i++) {
         if (cancelAutoRef.current) break;
@@ -617,7 +615,7 @@ export default function App() {
     if (!hydrated || !hasUnsavedActivity) return;
     const timer = setTimeout(() => {
       persistSessionNow();
-    }, 500);
+    }, 650);
     return () => clearTimeout(timer);
   }, [
     hydrated,
@@ -910,8 +908,6 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#f6f2ed] text-[#181615]">
-      <div className="film-grain-overlay" aria-hidden="true" />
-
       {flashId > 0 && (
         <div
           key={flashId}
@@ -934,7 +930,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsJoinOpen(true)}
-              className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white/80 px-3 py-1 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase transition hover:border-[#181615]"
+              className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white px-3 py-1 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase transition hover:border-[#181615]"
             >
               <KeyRound className="h-2.5 w-2.5" />
               Join Code
@@ -943,7 +939,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetSession}
-              className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-[#181615]/15 bg-white/80 px-3 py-1 text-[9px] tracking-[0.14em] text-[#5c5651] uppercase transition hover:border-[#181615] hover:text-[#181615]"
+              className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-[#181615]/15 bg-white px-3 py-1 text-[9px] tracking-[0.14em] text-[#5c5651] uppercase transition hover:border-[#181615] hover:text-[#181615]"
             >
               <RotateCcw className="h-2.5 w-2.5" />
               New
@@ -1101,7 +1097,6 @@ export default function App() {
                   POSE 0{activeSlot + 1} OF 0{poseCount}
                 </p>
 
-                {/* Fixed-height wrapper prevents text flicker/jump across ticks */}
                 <div className="mt-2 flex min-h-[4.5rem] items-center">
                   <h2
                     key={activeLyricCue}
@@ -1118,218 +1113,4 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleCancelCapture}
-                  className="font-mono-meta mt-5 inline-flex items-center gap-1.5 rounded border border-[#181615]/20 bg-white px-4 py-2 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase hover:border-[#181615]"
-                >
-                  <Square className="h-2.5 w-2.5 fill-current" />
-                  CANCEL
-                </button>
-              </div>
-            )}
-
-            {boothStage === 'dispensing' && (
-              <div key="stage-dispensing" className="animate-stage-in">
-                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
-                  UR
-                  <br />
-                  STRIP
-                </h1>
-                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
-                  Fresh out of the booth. Download your high-res couple strip or tweak the film,
-                  frame, and notes on the right.
-                </p>
-
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={handleDownloadPng}
-                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {isExporting ? 'EXPORTING...' : 'DOWNLOAD PNG'}
-                </button>
-
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={handleCopyShareLink}
-                    className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] tracking-[0.12em] text-[#5c5651] uppercase hover:text-[#181615]"
-                  >
-                    <Link2 className="h-3 w-3" />
-                    {copiedLink ? 'LINK COPIED!' : 'SHARE LINK WITH PARTNER'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* CENTER LIVE STRIP / DISPENSER */}
-          <div className="order-2 sm:col-start-1 sm:row-span-2 lg:col-start-2 lg:row-span-1">
-            {boothStage === 'dispensing' ? (
-              <DispenserStage
-                activeRole={activeRole}
-                leftPhotos={leftPhotos}
-                rightPhotos={rightPhotos}
-                leftFilters={leftFilters}
-                rightFilters={rightFilters}
-                globalFilter={globalFilter}
-                poseCount={poseCount}
-                layoutId={layoutId}
-                frameRatio={frameRatio}
-                frameTheme={frameTheme}
-                captionMode={captionMode}
-                leftNote={leftNote}
-                rightNote={rightNote}
-                city1={city1}
-                city2={city2}
-                songTitle={songTitle}
-                songLyric={songLyric}
-                stripTitle={stripTitle}
-                showTitle={showTitle}
-                dateLabel={dateLabel}
-                onRetakeAll={() => setBoothStage(partnerOnline ? 'ready' : 'waiting')}
-              />
-            ) : (
-              <PhotoStrip
-                leftPhotos={leftPhotos}
-                rightPhotos={rightPhotos}
-                leftFilters={leftFilters}
-                rightFilters={rightFilters}
-                globalFilter={globalFilter}
-                onChangeSlotFilter={handleChangeSlotFilter}
-                poseCount={poseCount}
-                layoutId={layoutId}
-                frameRatio={frameRatio}
-                collageRatio={collageRatio}
-                frameTheme={frameTheme}
-                showTitle={showTitle}
-                stripTitle={stripTitle}
-                captionMode={captionMode}
-                leftNote={leftNote}
-                rightNote={rightNote}
-                activeRole={activeRole}
-                activeSlot={activeSlot}
-                retakingSlot={retakingSlot}
-                onSelectSlot={setActiveSlot}
-                onStartRetake={(idx) => {
-                  setActiveSlot(idx);
-                  setRetakingSlot(idx);
-                }}
-                onCancelRetake={() => setRetakingSlot(null)}
-                onUploadSingleSlot={handleUploadSingleSlot}
-                onUploadMultiple={handleUploadMultiple}
-                videoRef={videoRef}
-                streamRef={streamRef}
-                remoteStream={remoteStream}
-                cameraStatus={cameraStatus}
-                cameraError={cameraError}
-                mirrorCamera={mirrorCamera}
-                onToggleMirror={() => setMirrorCamera((v) => !v)}
-                soundEnabled={soundEnabled}
-                onToggleSound={() => setSoundEnabled((v) => !v)}
-                countdown={countdown}
-                isAutoRunning={isAutoRunning}
-                onToggleCamera={toggleCamera}
-                onStartCamera={startCamera}
-                onSingleShot={handleSingleShot}
-                onCancelCapture={handleCancelCapture}
-                city1={city1}
-                city2={city2}
-                songTitle={songTitle}
-                songLyric={songLyric}
-                dateLabel={dateLabel}
-              />
-            )}
-          </div>
-
-          {/* RIGHT CUSTOMIZATION PANEL */}
-          <div className="order-3 sm:col-start-2 lg:col-start-3">
-            <EditorialDetails
-              poseCount={poseCount}
-              onChangePoseCount={handleChangePoseCount}
-              layoutId={layoutId}
-              onChangeLayoutId={(val) => {
-                markDirty();
-                setLayoutId(val);
-              }}
-              frameRatio={frameRatio}
-              onChangeFrameRatio={(val) => {
-                markDirty();
-                setFrameRatio(val);
-              }}
-              collageRatio={collageRatio}
-              onChangeCollageRatio={(val) => {
-                markDirty();
-                setCollageRatio(val);
-              }}
-              frameTheme={frameTheme}
-              onChangeFrameTheme={(val) => {
-                markDirty();
-                setFrameTheme(val);
-              }}
-              showTitle={showTitle}
-              onChangeShowTitle={(val) => {
-                markDirty();
-                setShowTitle(val);
-              }}
-              stripTitle={stripTitle}
-              onChangeStripTitle={(val) => {
-                markDirty();
-                setStripTitle(val);
-              }}
-              captionMode={captionMode}
-              onChangeCaptionMode={(val) => {
-                markDirty();
-                setCaptionMode(val);
-              }}
-              leftNote={leftNote}
-              onChangeLeftNote={(val) => {
-                markDirty();
-                setLeftNote(val);
-              }}
-              rightNote={rightNote}
-              onChangeRightNote={(val) => {
-                markDirty();
-                setRightNote(val);
-              }}
-              globalFilter={globalFilter}
-              onChangeGlobalFilter={handleChangeGlobalFilter}
-              city1={city1}
-              onChangeCity1={(val) => {
-                markDirty();
-                setCity1(val);
-              }}
-              city2={city2}
-              onChangeCity2={(val) => {
-                markDirty();
-                setCity2(val);
-              }}
-              songTitle={songTitle}
-              onChangeSongTitle={(val) => {
-                markDirty();
-                setSongTitle(val);
-              }}
-              songLyric={songLyric}
-              onChangeSongLyric={(val) => {
-                markDirty();
-                setSongLyric(val);
-              }}
-              onSelectSong={(preset) => {
-                markDirty();
-                setSongTitle(preset.title);
-                setSongLyric(preset.lyric);
-                if (preset.cues?.[0]) setActiveLyricCue(preset.cues[0]);
-              }}
-            />
-          </div>
-        </div>
-      </main>
-
-      <JoinCodeModal
-        isOpen={isJoinOpen}
-        onClose={() => setIsJoinOpen(false)}
-        onJoinCode={handleJoinCode}
-      />
-    </div>
-  );
-}
+                  className="font-mono-meta mt-5 inline-flex items-
