@@ -88,7 +88,6 @@ export function PhotoStrip({
 
   const frameOverlayUrl = getFrameOverlayUrl(frameTheme);
 
-  // Always show current user on the left ("YOU") and partner on the right ("THEM")
   const leftSlotRole = activeRole === 'right' ? 'right' : 'left';
   const rightSlotRole = activeRole === 'right' ? 'left' : 'right';
 
@@ -334,7 +333,7 @@ export function PhotoStrip({
           }
         }}
         style={{ aspectRatio: aspectValue }}
-        className={`group relative w-full transition-all duration-300 ${
+        className={`group relative w-full ${
           hasFrameOverlay
             ? 'overflow-visible bg-transparent'
             : isLiveCameraSlot || isPartnerLiveSlot
@@ -370,7 +369,7 @@ export function PhotoStrip({
                 playsInline
                 muted
                 onLoadedMetadata={(e) => e.currentTarget.play().catch(() => {})}
-                className={`h-full w-full object-cover transition-all duration-300 ${filterClass} ${
+                className={`h-full w-full object-cover ${filterClass} ${
                   mirrorCamera ? '-scale-x-100' : ''
                 } ${cameraStatus === 'ready' ? 'opacity-100' : 'opacity-0'}`}
               />
@@ -379,7 +378,7 @@ export function PhotoStrip({
                 <img
                   src={ghostPhotoForSlot}
                   alt="Partner pose guide"
-                  className={`pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen transition-opacity ${filterClass}`}
+                  className={`pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30 mix-blend-screen ${filterClass}`}
                 />
               )}
 
@@ -522,7 +521,7 @@ export function PhotoStrip({
                 playsInline
                 muted
                 onLoadedMetadata={(e) => e.currentTarget.play().catch(() => {})}
-                className={`h-full w-full -scale-x-100 object-cover transition-all duration-300 ${filterClass}`}
+                className={`h-full w-full -scale-x-100 object-cover ${filterClass}`}
               />
 
               <div className="absolute top-2 left-2 z-20">
@@ -561,7 +560,7 @@ export function PhotoStrip({
               <img
                 src={photo}
                 alt={`${isMyColumn ? 'You' : 'Partner'} pose ${index + 1}`}
-                className={`h-full w-full object-cover transition-all duration-500 ${filterClass}`}
+                className={`h-full w-full object-cover ${filterClass}`}
               />
 
               {isMyColumn ? (
@@ -591,7 +590,7 @@ export function PhotoStrip({
 
             {isMyColumn && (
               <div
-                className={`absolute inset-0 z-25 flex flex-col items-center justify-center gap-1.5 bg-black/45 backdrop-blur-[1px] transition-opacity duration-200 ${
+                className={`absolute inset-0 z-25 flex flex-col items-center justify-center gap-1.5 bg-black/50 transition-opacity duration-150 ${
                   isSelected
                     ? 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
                     : 'opacity-0 group-hover:opacity-100'
@@ -857,7 +856,7 @@ export function PhotoStrip({
           maxWidth: `${cardMaxW}px`,
           ...(isFixedCollage ? { aspectRatio: collageMeta.cssValue } : {}),
         }}
-        className={`${isTwin ? '' : 'strip-shadow'} relative w-full border transition-all duration-300 ${paperBgClass} ${padClass} ${
+        className={`${isTwin ? '' : 'strip-shadow'} relative w-full border ${paperBgClass} ${padClass} ${
           isFixedCollage ? 'flex flex-col justify-between overflow-hidden' : ''
         }`}
       >
@@ -969,7 +968,7 @@ export function PhotoStrip({
       {/* Minimalist Camera Micro-Toolbar */}
       <div
         style={{ maxWidth: `${cardMaxW}px` }}
-        className="mt-3 flex w-full flex-wrap items-center justify-between gap-1.5 rounded-full border border-[#181615]/10 bg-white/85 px-3 py-1.5 shadow-2xs backdrop-blur-xs"
+        className="mt-3 flex w-full flex-wrap items-center justify-between gap-1.5 rounded-full border border-[#181615]/10 bg-white px-3 py-1.5 shadow-2xs"
       >
         {isAutoRunning ? (
           <button
