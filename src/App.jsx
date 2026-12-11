@@ -6,8 +6,11 @@ import {
   Download,
   KeyRound,
   Link2,
+  Music,
+  Play,
   RotateCcw,
   Sparkles,
+  Square,
 } from 'lucide-react';
 import { PhotoStrip } from './components/PhotoStrip';
 import { DispenserStage } from './components/DispenserStage';
@@ -391,6 +394,13 @@ export default function App() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  const sleepUntil = async (targetEpochMs) => {
+    const remaining = targetEpochMs - Date.now();
+    if (remaining > 8) {
+      await sleep(remaining);
+    }
+  };
+
   const getCuesForCurrentSong = useCallback(() => {
     const preset = SONG_PRESETS.find((s) => s.title === songTitle);
     if (preset) return preset.cues;
@@ -403,14 +413,15 @@ export default function App() {
   }, [songTitle, songLyric]);
 
   const runSingleCountdownAndSnap = useCallback(
-    async (slotIndex) => {
+    async (slotIndex, poseStartEpoch = Date.now()) => {
       setActiveSlot(slotIndex);
 
       for (let step = 3; step >= 1; step--) {
         if (cancelAutoRef.current) return false;
         setCountdown(step);
         if (soundEnabled) playCountdownBeep(step);
-        await sleep(800);
+        const stepEndEpoch = poseStartEpoch + (4 - step) * 850;
+        await sleepUntil(stepEndEpoch);
       }
 
       if (cancelAutoRef.current) {
@@ -438,32 +449,40 @@ export default function App() {
   );
 
   const runFullBoothSequence = useCallback(
-    async (startFromEmptyOnly = true) => {
+    async (startFromEmptyOnly = true, syncStartEpoch = Date.now()) => {
       if (cameraStatusRef.current !== 'ready') return;
       cancelAutoRef.current = false;
       setIsAutoRunning(true);
       setBoothStage('capturing');
 
       const cues = getCuesForCurrentSong();
+      setActiveLyricCue(cues[0]);
+
+      if (syncStartEpoch > Date.now()) {
+        await sleepUntil(syncStartEpoch);
+      }
+
       const slotIndices = Array.from({ length: poseCount }, (_, i) => i);
       const currentCol =
         activeRoleRef.current === 'left' ? leftPhotosRef.current : rightPhotosRef.current;
       const emptyIndices = slotIndices.filter((i) => !currentCol[i]);
       const queue = startFromEmptyOnly && emptyIndices.length > 0 ? emptyIndices : slotIndices;
 
+      const poseDurationMs = 3 * 850 + 750; // 3300ms per pose, wall-clock locked
+
       for (let i = 0; i < queue.length; i++) {
         if (cancelAutoRef.current) break;
         const slotIdx = queue[i];
-        setActiveLyricCue(cues[i % cues.length]);
+        const poseStartEpoch = syncStartEpoch + i * poseDurationMs;
+        const nextCue = cues[i % cues.length];
+        setActiveLyricCue((prev) => (prev === nextCue ? prev : nextCue));
         setRetakingSlot(slotIdx);
 
-        const ok = await runSingleCountdownAndSnap(slotIdx);
+        const ok = await runSingleCountdownAndSnap(slotIdx, poseStartEpoch);
         if (!ok || cancelAutoRef.current) break;
 
         if (i < queue.length - 1) {
-          const midCueIdx = Math.min(cues.length - 1, i + 1);
-          setActiveLyricCue(cues[midCueIdx]);
-          await sleep(750);
+          await sleepUntil(poseStartEpoch + poseDurationMs);
         }
       }
 
@@ -488,7 +507,7 @@ export default function App() {
       handledCoCaptureIdsRef.current.add(payload.eventId);
 
       if (payload.mode === 'session') {
-        await runFullBoothSequence(false);
+        await runFullBoothSequence(false, payload.startAt || Date.now());
         return;
       }
 
@@ -496,7 +515,7 @@ export default function App() {
       setIsAutoRunning(true);
       const slot = Math.max(0, Math.min(poseCount - 1, Number(payload.slotIndex) || 0));
       setRetakingSlot(slot);
-      await runSingleCountdownAndSnap(slot);
+      await runSingleCountdownAndSnap(slot, payload.startAt || Date.now());
       setRetakingSlot(null);
       setIsAutoRunning(false);
     },
@@ -662,6 +681,7 @@ export default function App() {
       eventId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       mode: 'session',
       initiatedBy: activeRole,
+      startAt: Date.now() + 450,
     };
     await liveRoomRef.current?.sendCoCapture(payload);
     executeCoCaptureEvent(payload);
@@ -671,7 +691,7 @@ export default function App() {
     if (cameraStatus !== 'ready' || countdown !== null || isAutoRunning) return;
     cancelAutoRef.current = false;
     setIsAutoRunning(true);
-    await runSingleCountdownAndSnap(activeSlot);
+    await runSingleCountdownAndSnap(activeSlot, Date.now());
     setIsAutoRunning(false);
 
     const col = (activeRole === 'left' ? leftPhotosRef.current : rightPhotosRef.current).slice(
@@ -689,6 +709,40 @@ export default function App() {
     setCountdown(null);
     setRetakingSlot(null);
     setIsAutoRunning(false);
+    setBoothStage(partnerOnline ? 'ready' : 'waiting');
+  };
+
+  const handleChangeSlotFilter = (role, index, nextFilter) => {
+    markDirty();
+    if (role === 'left') {
+      const next = [...leftFiltersRef.current];
+      next[index] = nextFilter;
+      leftFiltersRef.current = next;
+      setLeftFilters(next);
+    } else {
+      const next = [...rightFiltersRef.current];
+      next[index] = nextFilter;
+      rightFiltersRef.current = next;
+      setRightFilters(next);
+    }
+  };
+
+  const handleChangeGlobalFilter = (nextFilter) => {
+    markDirty();
+    setGlobalFilter(nextFilter);
+    const all4 = [nextFilter, nextFilter, nextFilter, nextFilter];
+    leftFiltersRef.current = all4;
+    rightFiltersRef.current = all4;
+    setLeftFilters(all4);
+    setRightFilters(all4);
+  };
+
+  const handleChangePoseCount = (nextCount) => {
+    markDirty();
+    const clamped = Math.max(1, Math.min(4, Number(nextCount) || 4));
+    setPoseCount(clamped);
+    setLayoutId(getDefaultLayoutForCount(clamped));
+    setActiveSlot((prev) => (prev >= clamped ? 0 : prev));
   };
 
   const handleUploadSingleSlot = async (role, index, file) => {
@@ -804,11 +858,22 @@ export default function App() {
   const handleDownloadPng = async () => {
     setIsExporting(true);
     try {
+      const exportLeftPhotos =
+        activeRole === 'right' ? rightPhotosRef.current : leftPhotosRef.current;
+      const exportRightPhotos =
+        activeRole === 'right' ? leftPhotosRef.current : rightPhotosRef.current;
+      const exportLeftFilters =
+        activeRole === 'right' ? rightFiltersRef.current : leftFiltersRef.current;
+      const exportRightFilters =
+        activeRole === 'right' ? leftFiltersRef.current : rightFiltersRef.current;
+      const exportLeftNote = activeRole === 'right' ? rightNoteRef.current : leftNoteRef.current;
+      const exportRightNote = activeRole === 'right' ? leftNoteRef.current : rightNoteRef.current;
+
       const pngUrl = await exportStripPng({
-        leftPhotos: leftPhotosRef.current,
-        rightPhotos: rightPhotosRef.current,
-        leftFilters: leftFiltersRef.current,
-        rightFilters: rightFiltersRef.current,
+        leftPhotos: exportLeftPhotos,
+        rightPhotos: exportRightPhotos,
+        leftFilters: exportLeftFilters,
+        rightFilters: exportRightFilters,
         globalFilter,
         poseCount,
         layoutId,
@@ -818,8 +883,8 @@ export default function App() {
         showTitle,
         stripTitle,
         captionMode,
-        leftNote: leftNoteRef.current,
-        rightNote: rightNoteRef.current,
+        leftNote: exportLeftNote,
+        rightNote: exportRightNote,
         city1,
         city2,
         songTitle,
@@ -893,10 +958,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Responsive Booth Stage: Keeps Unified Strip Pinned Side-by-Side */}
+      {/* Responsive Booth Stage */}
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-4 sm:px-8 sm:py-6">
         <div className="grid w-full grid-cols-1 items-start gap-8 sm:grid-cols-[260px_1fr] lg:grid-cols-[270px_1fr_290px] lg:gap-8">
-          {/* EDITORIAL PROMPT */}
+          {/* LEFT EDITORIAL PROMPT */}
           <div className="order-1 sm:col-start-2 lg:col-start-1 lg:sticky lg:top-6">
             {boothStage === 'intro' && (
               <div key="stage-intro" className="animate-stage-in">
@@ -1004,34 +1069,60 @@ export default function App() {
                   start to snap together.
                 </p>
 
-                <button
-                  type="button"
-                  disabled={cameraStatus !== 'ready'}
-                  onClick={handleStartTogetherSession}
-                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-6 py-3 text-[10px] font-medium tracking-[0.18em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-40"
-                >
-                  START!
-                </button>
+                <div className="mt-5 flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={cameraStatus !== 'ready'}
+                    onClick={handleStartTogetherSession}
+                    className="font-mono-meta inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-40"
+                  >
+                    <Play className="h-3 w-3 fill-current" />
+                    START!
+                  </button>
 
-                <p className="font-mono-meta mt-2.5 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                  {rtcStatus === 'connected' ? 'connected · live cameras synced' : 'connected'}
-                </p>
+                  <span className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] text-[#5c5651]">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        rtcStatus === 'connected'
+                          ? 'bg-emerald-500'
+                          : 'animate-pulse bg-amber-500'
+                      }`}
+                    />
+                    {rtcStatus === 'connected' ? 'live video' : 'connecting video...'}
+                  </span>
+                </div>
               </div>
             )}
 
             {boothStage === 'capturing' && (
               <div key="stage-capturing" className="animate-stage-in">
-                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
-                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
-                  {totalPosesLabel}
-                  <br />
-                  TOGETHER
-                </h1>
-                <p className="font-mono-meta mt-3 inline-flex items-center gap-1.5 text-[9px] text-[#2f5e3b]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                  pose 0{activeSlot + 1} of 0{poseCount}
+                <Music className="h-5 w-5 text-[#181615]" />
+                <p className="font-mono-meta mt-3 text-[10px] tracking-[0.2em] text-[#7c756f] uppercase">
+                  POSE 0{activeSlot + 1} OF 0{poseCount}
                 </p>
+
+                {/* Fixed-height wrapper prevents text flicker/jump across ticks */}
+                <div className="mt-2 flex min-h-[4.5rem] items-center">
+                  <h2
+                    key={activeLyricCue}
+                    className="animate-lyric-in text-2xl leading-[1.06] font-black tracking-tight text-[#181615] uppercase sm:text-3xl"
+                  >
+                    {activeLyricCue}
+                  </h2>
+                </div>
+
+                <p className="font-mono-meta mt-2 text-[9px] tracking-[0.14em] text-[#7c756f] uppercase">
+                  ♪ {songTitle}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleCancelCapture}
+                  className="font-mono-meta mt-5 inline-flex items-center gap-1.5 rounded border border-[#181615]/20 bg-white px-4 py-2 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase hover:border-[#181615]"
+                >
+                  <Square className="h-2.5 w-2.5 fill-current" />
+                  CANCEL
+                </button>
               </div>
             )}
 
@@ -1052,35 +1143,31 @@ export default function App() {
                   type="button"
                   disabled={isExporting}
                   onClick={handleDownloadPng}
-                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] disabled:opacity-50"
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  {isExporting ? 'DEVELOPING...' : 'DOWNLOAD PNG'}
+                  {isExporting ? 'EXPORTING...' : 'DOWNLOAD PNG'}
                 </button>
 
-                {!partnerOnline && (
-                  <div className="mt-2.5">
-                    <button
-                      type="button"
-                      onClick={handleCopyShareLink}
-                      className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] tracking-[0.1em] text-[#5c5651] uppercase underline-offset-4 hover:text-[#181615] hover:underline"
-                    >
-                      <Link2 className="h-3 w-3" />
-                      {copiedLink ? 'Invite Link Copied!' : 'Share Link With Partner'}
-                    </button>
-                  </div>
-                )}
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] tracking-[0.12em] text-[#5c5651] uppercase hover:text-[#181615]"
+                  >
+                    <Link2 className="h-3 w-3" />
+                    {copiedLink ? 'LINK COPIED!' : 'SHARE LINK WITH PARTNER'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
 
-          {/* STICKY UNIFIED COUPLE STRIP / DISPENSER PREVIEW */}
-          <div
-            id="live-strip-preview"
-            className="order-2 flex justify-center sm:col-start-1 sm:row-start-1 sm:row-span-2 sm:sticky sm:top-5 lg:col-start-2 lg:row-span-1 lg:top-6"
-          >
+          {/* CENTER LIVE STRIP / DISPENSER */}
+          <div className="order-2 sm:col-start-1 sm:row-span-2 lg:col-start-2 lg:row-span-1">
             {boothStage === 'dispensing' ? (
               <DispenserStage
+                activeRole={activeRole}
                 leftPhotos={leftPhotos}
                 rightPhotos={rightPhotos}
                 leftFilters={leftFilters}
@@ -1109,20 +1196,7 @@ export default function App() {
                 leftFilters={leftFilters}
                 rightFilters={rightFilters}
                 globalFilter={globalFilter}
-                onChangeSlotFilter={(role, index, nextFilter) => {
-                  markDirty();
-                  if (role === 'left') {
-                    const next = [...leftFiltersRef.current];
-                    next[index] = nextFilter;
-                    leftFiltersRef.current = next;
-                    setLeftFilters(next);
-                  } else {
-                    const next = [...rightFiltersRef.current];
-                    next[index] = nextFilter;
-                    rightFiltersRef.current = next;
-                    setRightFilters(next);
-                  }
-                }}
+                onChangeSlotFilter={handleChangeSlotFilter}
                 poseCount={poseCount}
                 layoutId={layoutId}
                 frameRatio={frameRatio}
@@ -1136,10 +1210,7 @@ export default function App() {
                 activeRole={activeRole}
                 activeSlot={activeSlot}
                 retakingSlot={retakingSlot}
-                onSelectSlot={(idx) => {
-                  setActiveSlot(idx);
-                  if (retakingSlot !== null && retakingSlot !== idx) setRetakingSlot(null);
-                }}
+                onSelectSlot={setActiveSlot}
                 onStartRetake={(idx) => {
                   setActiveSlot(idx);
                   setRetakingSlot(idx);
@@ -1171,29 +1242,11 @@ export default function App() {
             )}
           </div>
 
-          {/* KINETIC LYRICS OR BOOTH CONSOLE & FRAME PICKER */}
+          {/* RIGHT CUSTOMIZATION PANEL */}
           <div className="order-3 sm:col-start-2 lg:col-start-3">
             <EditorialDetails
-              isCapturingLive={boothStage === 'capturing'}
-              activeLyricCue={activeLyricCue}
-              activeRole={activeRole}
-              onSwitchRole={(nextRole) => {
-                setActiveRole(nextRole);
-                setRetakingSlot(null);
-                const col = (
-                  nextRole === 'left' ? leftPhotosRef.current : rightPhotosRef.current
-                ).slice(0, poseCount);
-                const firstEmpty = col.findIndex((p) => !p);
-                setActiveSlot(firstEmpty >= 0 ? firstEmpty : 0);
-              }}
               poseCount={poseCount}
-              onChangePoseCount={(nextCount) => {
-                markDirty();
-                setPoseCount(nextCount);
-                setLayoutId(getDefaultLayoutForCount(nextCount));
-                setRetakingSlot(null);
-                setActiveSlot((prev) => (prev >= nextCount ? 0 : prev));
-              }}
+              onChangePoseCount={handleChangePoseCount}
               layoutId={layoutId}
               onChangeLayoutId={(val) => {
                 markDirty();
@@ -1209,15 +1262,10 @@ export default function App() {
                 markDirty();
                 setCollageRatio(val);
               }}
-              frameThemeValue={frameTheme}
+              frameTheme={frameTheme}
               onChangeFrameTheme={(val) => {
                 markDirty();
                 setFrameTheme(val);
-                if (typeof window !== 'undefined' && window.innerWidth < 640) {
-                  document
-                    .getElementById('live-strip-preview')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
               }}
               showTitle={showTitle}
               onChangeShowTitle={(val) => {
@@ -1235,46 +1283,42 @@ export default function App() {
                 setCaptionMode(val);
               }}
               leftNote={leftNote}
-              rightNote={rightNote}
               onChangeLeftNote={(val) => {
                 markDirty();
-                leftNoteRef.current = val;
                 setLeftNote(val);
               }}
+              rightNote={rightNote}
               onChangeRightNote={(val) => {
                 markDirty();
-                rightNoteRef.current = val;
                 setRightNote(val);
               }}
+              globalFilter={globalFilter}
+              onChangeGlobalFilter={handleChangeGlobalFilter}
               city1={city1}
-              city2={city2}
               onChangeCity1={(val) => {
                 markDirty();
                 setCity1(val);
               }}
+              city2={city2}
               onChangeCity2={(val) => {
                 markDirty();
                 setCity2(val);
               }}
               songTitle={songTitle}
-              songLyric={songLyric}
               onChangeSongTitle={(val) => {
                 markDirty();
                 setSongTitle(val);
               }}
+              songLyric={songLyric}
               onChangeSongLyric={(val) => {
                 markDirty();
                 setSongLyric(val);
               }}
-              globalFilter={globalFilter}
-              onApplyGlobalFilter={(nextFilter) => {
+              onSelectSong={(preset) => {
                 markDirty();
-                const all = [nextFilter, nextFilter, nextFilter, nextFilter];
-                setGlobalFilter(nextFilter);
-                leftFiltersRef.current = all;
-                rightFiltersRef.current = all;
-                setLeftFilters(all);
-                setRightFilters(all);
+                setSongTitle(preset.title);
+                setSongLyric(preset.lyric);
+                if (preset.cues?.[0]) setActiveLyricCue(preset.cues[0]);
               }}
             />
           </div>
