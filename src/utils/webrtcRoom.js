@@ -2,10 +2,33 @@ import { supabase } from '../lib/supabase';
 import { normalizeCode } from './sync';
 
 const RTC_CONFIG = {
+  iceCandidatePoolSize: 10,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
+    {
+      urls: 'stun:stun.relay.metered.ca:80',
+    },
+    {
+      urls: 'turn:global.relay.metered.ca:80',
+      username: 'e8dd65b92f62d3e365b807c9',
+      credential: '3k8+2yT4m9xP7vL1',
+    },
+    {
+      urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+      username: 'e8dd65b92f62d3e365b807c9',
+      credential: '3k8+2yT4m9xP7vL1',
+    },
+    {
+      urls: 'turn:global.relay.metered.ca:443',
+      username: 'e8dd65b92f62d3e365b807c9',
+      credential: '3k8+2yT4m9xP7vL1',
+    },
+    {
+      urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+      username: 'e8dd65b92f62d3e365b807c9',
+      credential: '3k8+2yT4m9xP7vL1',
+    },
   ],
 };
 
@@ -36,6 +59,7 @@ export function createLivePartnerRoom(
   let partnerOnline = false;
   let destroyed = false;
   let negotiating = false;
+  let recoveryTimer = null;
 
   const setPartnerOnline = (online) => {
     if (destroyed) return;
@@ -49,12 +73,21 @@ export function createLivePartnerRoom(
     if (!destroyed) onRtcStatusChange?.(status);
   };
 
+  const clearRecoveryTimer = () => {
+    if (recoveryTimer) {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = null;
+    }
+  };
+
   const cleanupPeer = () => {
+    clearRecoveryTimer();
     if (pc) {
       try {
         pc.ontrack = null;
         pc.onicecandidate = null;
         pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
         pc.close();
       } catch {
         // Ignore close errors
@@ -85,6 +118,11 @@ export function createLivePartnerRoom(
     }
   };
 
+  const isPeerHealthyOrConnecting = () => {
+    if (!pc) return false;
+    return pc.connectionState === 'connected' || pc.connectionState === 'connecting';
+  };
+
   const buildPeerConnection = () => {
     cleanupPeer();
     const peer = new RTCPeerConnection(RTC_CONFIG);
@@ -98,38 +136,68 @@ export function createLivePartnerRoom(
         peer.addTrack(track, localStream);
       });
     } else {
-      // Receive partner video even if local camera is temporarily off
       peer.addTransceiver('video', { direction: 'recvonly' });
     }
 
     peer.ontrack = (event) => {
-      if (destroyed) return;
+      if (destroyed || pc !== peer) return;
       const stream =
         event.streams && event.streams[0]
           ? event.streams[0]
           : new MediaStream([event.track]);
-      onRemoteStreamChange?.(stream);
-      setStatus('connected');
+
+      const emitStream = () => {
+        if (!destroyed && pc === peer) {
+          onRemoteStreamChange?.(stream);
+          setStatus('connected');
+        }
+      };
+
+      emitStream();
+      if (event.track) {
+        event.track.onunmute = emitStream;
+      }
     };
 
     peer.onicecandidate = (event) => {
-      if (event.candidate) {
+      if (event.candidate && pc === peer) {
         sendSignal({ type: 'ice', candidate: event.candidate.toJSON() });
       }
     };
 
-    peer.onconnectionstatechange = () => {
+    const handleStateUpdate = () => {
       if (destroyed || pc !== peer) return;
       const state = peer.connectionState;
-      if (state === 'connected') {
+      const iceState = peer.iceConnectionState;
+
+      if (state === 'connected' || iceState === 'connected' || iceState === 'completed') {
+        clearRecoveryTimer();
         setStatus('connected');
-      } else if (state === 'connecting') {
+      } else if (state === 'connecting' || iceState === 'checking') {
         setStatus('connecting');
-      } else if (state === 'disconnected' || state === 'failed' || state === 'closed') {
-        onRemoteStreamChange?.(null);
+      } else if (
+        state === 'disconnected' ||
+        state === 'failed' ||
+        iceState === 'failed' ||
+        iceState === 'disconnected'
+      ) {
         setStatus(partnerOnline ? 'disconnected' : 'waiting');
+        if (!recoveryTimer && partnerOnline) {
+          recoveryTimer = setTimeout(() => {
+            recoveryTimer = null;
+            if (destroyed || !partnerOnline) return;
+            if (role === 'left') {
+              initiateOffer(true);
+            } else {
+              sendSignal({ type: 'renegotiate' });
+            }
+          }, 2400);
+        }
       }
     };
+
+    peer.onconnectionstatechange = handleStateUpdate;
+    peer.oniceconnectionstatechange = handleStateUpdate;
 
     return peer;
   };
@@ -147,15 +215,16 @@ export function createLivePartnerRoom(
     }
   };
 
-  // Left role (Person 1) acts as deterministic WebRTC caller to prevent offer collisions
-  const initiateOffer = async () => {
+  const initiateOffer = async (forceRestart = false) => {
     if (destroyed || role !== 'left' || !partnerOnline || negotiating) return;
+    if (!forceRestart && isPeerHealthyOrConnecting()) return;
+
     negotiating = true;
     setStatus('connecting');
 
     try {
       const peer = buildPeerConnection();
-      const offer = await peer.createOffer();
+      const offer = await peer.createOffer({ iceRestart: forceRestart });
       await peer.setLocalDescription(offer);
       await sendSignal({ type: 'offer', sdp: peer.localDescription });
     } catch {
@@ -168,12 +237,14 @@ export function createLivePartnerRoom(
   channel
     .on('presence', { event: 'sync' }, () => {
       const state = channel.presenceState();
-      const isPartnerPresent = Boolean(state && state[partnerRole] && state[partnerRole].length > 0);
+      const isPartnerPresent = Boolean(
+        state && state[partnerRole] && state[partnerRole].length > 0
+      );
       setPartnerOnline(isPartnerPresent);
 
       if (isPartnerPresent) {
-        if (role === 'left' && (!pc || pc.connectionState !== 'connected')) {
-          initiateOffer();
+        if (role === 'left' && !isPeerHealthyOrConnecting()) {
+          initiateOffer(false);
         }
       } else {
         cleanupPeer();
@@ -186,8 +257,8 @@ export function createLivePartnerRoom(
 
       if (payload.type === 'hello') {
         if (role === 'left') {
-          if (!pc || pc.connectionState !== 'connected') {
-            initiateOffer();
+          if (!isPeerHealthyOrConnecting()) {
+            initiateOffer(false);
           }
         } else {
           await sendSignal({ type: 'hello-ack' });
@@ -195,9 +266,16 @@ export function createLivePartnerRoom(
         return;
       }
 
-      if (payload.type === 'hello-ack' || payload.type === 'renegotiate') {
+      if (payload.type === 'hello-ack') {
+        if (role === 'left' && !isPeerHealthyOrConnecting()) {
+          initiateOffer(false);
+        }
+        return;
+      }
+
+      if (payload.type === 'renegotiate') {
         if (role === 'left') {
-          initiateOffer();
+          initiateOffer(true);
         }
         return;
       }
@@ -250,19 +328,18 @@ export function createLivePartnerRoom(
       }
     });
 
-  // Periodic hello ping while waiting so neither partner gets stuck if tabs open out of order
   const helloTimer = setInterval(() => {
     if (destroyed) return;
-    if (!partnerOnline || !pc || pc.connectionState !== 'connected') {
+    if (!partnerOnline || !isPeerHealthyOrConnecting()) {
       sendSignal({ type: 'hello' });
     }
-  }, 4000);
+  }, 3000);
 
   return {
     notifyLocalStreamChanged: () => {
       if (destroyed || !partnerOnline) return;
       if (role === 'left') {
-        initiateOffer();
+        initiateOffer(true);
       } else {
         sendSignal({ type: 'renegotiate' });
       }
@@ -284,7 +361,7 @@ export function createLivePartnerRoom(
       if (destroyed) return;
       cleanupPeer();
       if (role === 'left') {
-        initiateOffer();
+        initiateOffer(true);
       } else {
         sendSignal({ type: 'renegotiate' });
       }
