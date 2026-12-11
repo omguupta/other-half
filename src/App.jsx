@@ -103,6 +103,10 @@ export default function App() {
 
   const activeRoleRef = useRef(activeRole);
   activeRoleRef.current = activeRole;
+  const boothStageRef = useRef(boothStage);
+  boothStageRef.current = boothStage;
+  const isAutoRunningRef = useRef(isAutoRunning);
+  isAutoRunningRef.current = isAutoRunning;
   const cameraStatusRef = useRef(cameraStatus);
   cameraStatusRef.current = cameraStatus;
   const leftPhotosRef = useRef(leftPhotos);
@@ -117,14 +121,14 @@ export default function App() {
   leftNoteRef.current = leftNote;
   const rightNoteRef = useRef(rightNote);
   rightNoteRef.current = rightNote;
-  const lastLocalMutationAtRef = useRef(0);
-  const saveSeqRef = useRef(0);
+  const saveInFlightRef = useRef(false);
+  const queuedSaveRef = useRef(false);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? '' : prev));
-    }, 3400);
+    }, 3200);
   }, []);
 
   const stopCamera = useCallback(() => {
@@ -159,8 +163,8 @@ export default function App() {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 720, max: 960 },
-          height: { ideal: 960, max: 1280 },
+          width: { ideal: 640, max: 960 },
+          height: { ideal: 800, max: 1280 },
           frameRate: { ideal: 24, max: 30 },
         },
         audio: false,
@@ -206,6 +210,8 @@ export default function App() {
       setSessionCode(session.code || generateSessionCode());
       setLeftPhotos(nextLeft);
       setRightPhotos(nextRight);
+      leftPhotosRef.current = nextLeft;
+      rightPhotosRef.current = nextRight;
       setPoseCount(nextCount);
       setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
       setFrameRatio(session.frameRatio || '4:5');
@@ -287,43 +293,28 @@ export default function App() {
     return true;
   };
 
+  // Strictly merge only the partner's column — never overwrite local user's column
   const applyRemotePartnerUpdate = useCallback((remote) => {
     if (!remote) return;
-    if (Date.now() - lastLocalMutationAtRef.current < 1600) return;
 
     if (activeRoleRef.current === 'left') {
       if (!arraysShallowEqual(remote.rightPhotos, rightPhotosRef.current)) {
+        rightPhotosRef.current = remote.rightPhotos;
         setRightPhotos(remote.rightPhotos);
-      }
-      if (!arraysShallowEqual(remote.rightFilters, rightFiltersRef.current)) {
-        setRightFilters(remote.rightFilters);
-      }
-      if (remote.rightNote !== undefined && remote.rightNote !== rightNoteRef.current) {
-        setRightNote(remote.rightNote);
       }
     } else {
       if (!arraysShallowEqual(remote.leftPhotos, leftPhotosRef.current)) {
+        leftPhotosRef.current = remote.leftPhotos;
         setLeftPhotos(remote.leftPhotos);
       }
-      if (!arraysShallowEqual(remote.leftFilters, leftFiltersRef.current)) {
-        setLeftFilters(remote.leftFilters);
+      if (remote.songTitle && remote.songTitle !== songTitle) {
+        setSongTitle(remote.songTitle);
       }
-      if (remote.leftNote !== undefined && remote.leftNote !== leftNoteRef.current) {
-        setLeftNote(remote.leftNote);
+      if (remote.songLyric && remote.songLyric !== songLyric) {
+        setSongLyric(remote.songLyric);
       }
-      if (remote.poseCount) {
-        setPoseCount(remote.poseCount);
-        setActiveSlot((prev) => (prev >= remote.poseCount ? 0 : prev));
-      }
-      if (remote.layoutId) setLayoutId(remote.layoutId);
-      if (remote.frameRatio) setFrameRatio(remote.frameRatio);
-      if (remote.collageRatio) setCollageRatio(remote.collageRatio);
-      if (remote.frameTheme) setFrameTheme(remote.frameTheme);
-      if (remote.showTitle !== undefined) setShowTitle(remote.showTitle);
-      if (remote.stripTitle !== undefined) setStripTitle(remote.stripTitle);
-      if (remote.captionMode) setCaptionMode(remote.captionMode);
     }
-  }, []);
+  }, [songTitle, songLyric]);
 
   const pullLatestFromSupabase = useCallback(async () => {
     if (!sessionCode) return;
@@ -344,7 +335,7 @@ export default function App() {
       if (document.visibilityState === 'visible') {
         pullLatestFromSupabase();
       }
-    }, 5000);
+    }, 2500);
 
     return () => {
       unsubscribe();
@@ -352,25 +343,64 @@ export default function App() {
     };
   }, [hydrated, sessionCode, applyRemotePartnerUpdate, pullLatestFromSupabase]);
 
+  const persistSessionNow = useCallback(
+    async (overrides = {}) => {
+      if (saveInFlightRef.current) {
+        queuedSaveRef.current = true;
+        return true;
+      }
+
+      saveInFlightRef.current = true;
+      try {
+        const { error } = await saveSessionToSupabase(
+          sessionCode,
+          {
+            leftPhotos: leftPhotosRef.current,
+            rightPhotos: rightPhotosRef.current,
+            globalFilter,
+            city1,
+            city2,
+            songTitle,
+            songLyric,
+            dateLabel,
+            ...overrides,
+          },
+          activeRoleRef.current
+        );
+        return !error;
+      } finally {
+        saveInFlightRef.current = false;
+        if (queuedSaveRef.current) {
+          queuedSaveRef.current = false;
+          persistSessionNow();
+        }
+      }
+    },
+    [sessionCode, globalFilter, city1, city2, songTitle, songLyric, dateLabel]
+  );
+
   const markDirty = () => {
-    lastLocalMutationAtRef.current = Date.now();
     setHasUnsavedActivity(true);
   };
 
-  const setPhotoAtSlot = useCallback((role, index, dataUrl) => {
-    markDirty();
-    if (role === 'left') {
-      const next = [...leftPhotosRef.current];
-      next[index] = dataUrl;
-      leftPhotosRef.current = next;
-      setLeftPhotos(next);
-    } else {
-      const next = [...rightPhotosRef.current];
-      next[index] = dataUrl;
-      rightPhotosRef.current = next;
-      setRightPhotos(next);
-    }
-  }, []);
+  const setPhotoAtSlot = useCallback(
+    (role, index, dataUrl) => {
+      if (role === 'left') {
+        const next = [...leftPhotosRef.current];
+        next[index] = dataUrl;
+        leftPhotosRef.current = next;
+        setLeftPhotos(next);
+      } else {
+        const next = [...rightPhotosRef.current];
+        next[index] = dataUrl;
+        rightPhotosRef.current = next;
+        setRightPhotos(next);
+      }
+      // Push immediately so partner sees each pose live without waiting
+      persistSessionNow();
+    },
+    [persistSessionNow]
+  );
 
   const handleCaptureFrame = useCallback(
     (slotIndex, dataUrl) => {
@@ -418,7 +448,7 @@ export default function App() {
         if (cancelAutoRef.current) return false;
         setCountdown(step);
         if (soundEnabled) playCountdownBeep(step);
-        const stepEndEpoch = poseStartEpoch + (4 - step) * 850;
+        const stepEndEpoch = poseStartEpoch + (4 - step) * 800;
         await sleepUntil(stepEndEpoch);
       }
 
@@ -448,7 +478,7 @@ export default function App() {
 
   const runFullBoothSequence = useCallback(
     async (startFromEmptyOnly = true, syncStartEpoch = Date.now()) => {
-      if (cameraStatusRef.current !== 'ready') return;
+      if (cameraStatusRef.current !== 'ready' || isAutoRunningRef.current) return;
       cancelAutoRef.current = false;
       setIsAutoRunning(true);
       setBoothStage('capturing');
@@ -466,7 +496,7 @@ export default function App() {
       const emptyIndices = slotIndices.filter((i) => !currentCol[i]);
       const queue = startFromEmptyOnly && emptyIndices.length > 0 ? emptyIndices : slotIndices;
 
-      const poseDurationMs = 3 * 850 + 750;
+      const poseDurationMs = 3 * 800 + 650;
 
       for (let i = 0; i < queue.length; i++) {
         if (cancelAutoRef.current) break;
@@ -504,20 +534,20 @@ export default function App() {
       if (handledCoCaptureIdsRef.current.has(payload.eventId)) return;
       handledCoCaptureIdsRef.current.add(payload.eventId);
 
-      if (payload.mode === 'session') {
-        await runFullBoothSequence(false, payload.startAt || Date.now());
+      // Never interrupt if user is already capturing or already finished their strip
+      if (isAutoRunningRef.current) return;
+      const myCol = (
+        activeRoleRef.current === 'left' ? leftPhotosRef.current : rightPhotosRef.current
+      ).slice(0, poseCount);
+      if (boothStageRef.current === 'dispensing' && myCol.every(Boolean)) {
         return;
       }
 
-      cancelAutoRef.current = false;
-      setIsAutoRunning(true);
-      const slot = Math.max(0, Math.min(poseCount - 1, Number(payload.slotIndex) || 0));
-      setRetakingSlot(slot);
-      await runSingleCountdownAndSnap(slot, payload.startAt || Date.now());
-      setRetakingSlot(null);
-      setIsAutoRunning(false);
+      if (payload.mode === 'session') {
+        await runFullBoothSequence(true, payload.startAt || Date.now());
+      }
     },
-    [poseCount, runFullBoothSequence, runSingleCountdownAndSnap]
+    [poseCount, runFullBoothSequence]
   );
 
   useEffect(() => {
@@ -559,83 +589,18 @@ export default function App() {
     };
   }, [hydrated, sessionCode, activeRole, executeCoCaptureEvent]);
 
-  const persistSessionNow = useCallback(
-    async (overrides = {}) => {
-      const seq = ++saveSeqRef.current;
-
-      const { error } = await saveSessionToSupabase(sessionCode, {
-        leftPhotos: leftPhotosRef.current,
-        rightPhotos: rightPhotosRef.current,
-        leftFilters: leftFiltersRef.current,
-        rightFilters: rightFiltersRef.current,
-        globalFilter,
-        poseCount,
-        layoutId,
-        frameRatio,
-        collageRatio,
-        frameTheme,
-        showTitle,
-        stripTitle,
-        captionMode,
-        leftNote: leftNoteRef.current,
-        rightNote: rightNoteRef.current,
-        city1,
-        city2,
-        songTitle,
-        songLyric,
-        dateLabel,
-        ...overrides,
-      });
-
-      if (seq !== saveSeqRef.current) {
-        return !error;
-      }
-      return !error;
-    },
-    [
-      sessionCode,
-      globalFilter,
-      poseCount,
-      layoutId,
-      frameRatio,
-      collageRatio,
-      frameTheme,
-      showTitle,
-      stripTitle,
-      captionMode,
-      city1,
-      city2,
-      songTitle,
-      songLyric,
-      dateLabel,
-    ]
-  );
-
   useEffect(() => {
     if (!hydrated || !hasUnsavedActivity) return;
     const timer = setTimeout(() => {
+      setHasUnsavedActivity(false);
       persistSessionNow();
-    }, 650);
+    }, 500);
     return () => clearTimeout(timer);
   }, [
     hydrated,
     hasUnsavedActivity,
     persistSessionNow,
-    leftPhotos,
-    rightPhotos,
-    leftFilters,
-    rightFilters,
     globalFilter,
-    poseCount,
-    layoutId,
-    frameRatio,
-    collageRatio,
-    frameTheme,
-    showTitle,
-    stripTitle,
-    captionMode,
-    leftNote,
-    rightNote,
     city1,
     city2,
     songTitle,
@@ -679,7 +644,7 @@ export default function App() {
       eventId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       mode: 'session',
       initiatedBy: activeRole,
-      startAt: Date.now() + 450,
+      startAt: Date.now() + 400,
     };
     liveRoomRef.current?.sendCoCapture(payload);
     executeCoCaptureEvent(payload);
@@ -711,7 +676,6 @@ export default function App() {
   };
 
   const handleChangeSlotFilter = (role, index, nextFilter) => {
-    markDirty();
     if (role === 'left') {
       const next = [...leftFiltersRef.current];
       next[index] = nextFilter;
@@ -736,7 +700,6 @@ export default function App() {
   };
 
   const handleChangePoseCount = (nextCount) => {
-    markDirty();
     const clamped = Math.max(1, Math.min(4, Number(nextCount) || 4));
     setPoseCount(clamped);
     setLayoutId(getDefaultLayoutForCount(clamped));
@@ -767,7 +730,6 @@ export default function App() {
   const handleUploadMultiple = async (files) => {
     try {
       const processed = await Promise.all(files.map((f) => processUploadedImage(f)));
-      markDirty();
       const role = activeRoleRef.current;
       const next = [...(role === 'left' ? leftPhotosRef.current : rightPhotosRef.current)];
 
@@ -791,6 +753,7 @@ export default function App() {
         setRightPhotos(next);
       }
       setRetakingSlot(null);
+      persistSessionNow();
 
       if (next.slice(0, poseCount).every(Boolean)) {
         if (soundEnabled) playPrinterSound();
@@ -1077,14 +1040,8 @@ export default function App() {
                   </button>
 
                   <span className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] text-[#5c5651]">
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        rtcStatus === 'connected'
-                          ? 'bg-emerald-500'
-                          : 'animate-pulse bg-amber-500'
-                      }`}
-                    />
-                    {rtcStatus === 'connected' ? 'live video' : 'connecting video...'}
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    {rtcStatus === 'connected' ? 'live video' : 'partner online'}
                   </span>
                 </div>
               </div>
@@ -1249,47 +1206,38 @@ export default function App() {
               onChangePoseCount={handleChangePoseCount}
               layoutId={layoutId}
               onChangeLayoutId={(val) => {
-                markDirty();
                 setLayoutId(val);
               }}
               frameRatio={frameRatio}
               onChangeFrameRatio={(val) => {
-                markDirty();
                 setFrameRatio(val);
               }}
               collageRatio={collageRatio}
               onChangeCollageRatio={(val) => {
-                markDirty();
                 setCollageRatio(val);
               }}
               frameThemeValue={frameTheme}
               onChangeFrameTheme={(val) => {
-                markDirty();
                 setFrameTheme(val);
               }}
               showTitle={showTitle}
               onChangeShowTitle={(val) => {
-                markDirty();
                 setShowTitle(val);
               }}
               stripTitle={stripTitle}
               onChangeStripTitle={(val) => {
-                markDirty();
                 setStripTitle(val);
               }}
               captionMode={captionMode}
               onChangeCaptionMode={(val) => {
-                markDirty();
                 setCaptionMode(val);
               }}
               leftNote={leftNote}
               onChangeLeftNote={(val) => {
-                markDirty();
                 setLeftNote(val);
               }}
               rightNote={rightNote}
               onChangeRightNote={(val) => {
-                markDirty();
                 setRightNote(val);
               }}
               globalFilter={globalFilter}
