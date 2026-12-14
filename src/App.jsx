@@ -944,4 +944,476 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsJoinOpen(true)}
-              className="font-
+           className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white px-3 py-1 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase transition hover:border-[#181615]"
+            >
+              <KeyRound className="h-2.5 w-2.5" />
+              Join Code
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetSession}
+              className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-[#181615]/15 bg-white px-3 py-1 text-[9px] tracking-[0.14em] text-[#5c5651] uppercase transition hover:border-[#181615] hover:text-[#181615]"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              New
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {toast && (
+        <div className="pointer-events-none fixed top-16 right-6 z-50 rounded-full bg-[#181615] px-4 py-2 text-[11px] tracking-wide text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {/* Responsive Booth Stage */}
+      <main className="relative z-10 mx-auto max-w-6xl px-5 py-4 sm:px-8 sm:py-6">
+        <div className="grid w-full grid-cols-1 items-start gap-8 sm:grid-cols-[260px_1fr] lg:grid-cols-[270px_1fr_290px] lg:gap-8">
+          {/* LEFT EDITORIAL PROMPT */}
+          <div className="order-1 sm:col-start-2 lg:col-start-1 lg:sticky lg:top-6">
+            {boothStage === 'intro' && (
+              <div key="stage-intro" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
+                  {totalPosesLabel}
+                  <br />
+                  1 SONG
+                  <br />
+                  TOGETHER
+                </h1>
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
+                  Take {poseCount} photos together from anywhere — with your partner, sibling,
+                  best friend, or family. Pose live together or snap your half first and send the
+                  link.
+                </p>
+
+                <div className="mt-5 flex w-full max-w-[260px] flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={handleStartLiveTogether}
+                    className="font-mono-meta inline-flex w-full items-center justify-between rounded bg-[#181615] px-4 py-3 text-[10px] font-medium tracking-[0.14em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Users className="h-3.5 w-3.5" />
+                      POSE LIVE TOGETHER
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSnapMyHalfFirst}
+                    className="font-mono-meta inline-flex w-full items-center justify-between rounded border border-[#181615]/25 bg-white px-4 py-2.5 text-[10px] font-medium tracking-[0.12em] text-[#181615] uppercase transition hover:border-[#181615] active:scale-[0.98]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Camera className="h-3.5 w-3.5" />
+                      SNAP MY HALF &amp; SEND LINK
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <p className="font-mono-meta mt-2.5 text-[9px] leading-relaxed text-[#7c756f]">
+                  or tap any frame on the strip to snap/upload one by one
+                </p>
+              </div>
+            )}
+
+            {boothStage === 'waiting' && (
+              <div key="stage-waiting" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
+                  WAITING
+                  <br />
+                  FOR THEM
+                </h1>
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
+                  Send this link to your other half. Keep this page open — as soon as they open
+                  it, their camera appears right next to yours.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      LINK COPIED!
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3.5 w-3.5" />
+                      COPY &amp; SEND LINK
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-mono-meta mt-3 flex w-full max-w-[260px] items-center justify-between gap-2 rounded border border-[#181615]/15 bg-white px-3 py-1.5 text-[9px] text-[#5c5651] hover:border-[#181615]"
+                >
+                  <span className="truncate">{shareUrl}</span>
+                  <Copy className="h-3 w-3 shrink-0" />
+                </button>
+
+                <p className="font-mono-meta mt-2.5 inline-flex items-center gap-1.5 text-[9px] text-[#7c756f]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+                  waiting for them to open the link...
+                </p>
+
+                <div className="mt-3 border-t border-[#181615]/10 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={handleSnapMyHalfFirst}
+                    className="font-mono-meta text-[9px] tracking-[0.1em] text-[#5c5651] uppercase underline-offset-4 hover:text-[#181615] hover:underline"
+                  >
+                    Snap My Half First Instead →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {boothStage === 'halfReady' && (
+              <div key="stage-half-ready" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
+                  YOUR HALF
+                  <br />
+                  IS READY
+                </h1>
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
+                  Your poses are saved! Send this link to your other half — when they open it,
+                  they&apos;ll see your photos and snap theirs right next to yours.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98]"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      LINK COPIED!
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3.5 w-3.5" />
+                      COPY &amp; SEND LINK
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-mono-meta mt-3 flex w-full max-w-[260px] items-center justify-between gap-2 rounded border border-[#181615]/15 bg-white px-3 py-1.5 text-[9px] text-[#5c5651] hover:border-[#181615]"
+                >
+                  <span className="truncate">{shareUrl}</span>
+                  <Copy className="h-3 w-3 shrink-0" />
+                </button>
+
+                <p className="font-mono-meta mt-2.5 inline-flex items-center gap-1.5 text-[9px] text-[#7c756f]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                  strip will print automatically once they finish
+                </p>
+
+                <div className="mt-3 border-t border-[#181615]/10 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playPrinterSound();
+                      setBoothStage('dispensing');
+                    }}
+                    className="font-mono-meta text-[9px] tracking-[0.1em] text-[#5c5651] uppercase underline-offset-4 hover:text-[#181615] hover:underline"
+                  >
+                    Preview / Print Strip As-Is →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {boothStage === 'ready' && (
+              <div key="stage-ready" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
+                  {partnerAlreadyDone ? (
+                    <>
+                      THEIR HALF
+                      <br />
+                      IS IN
+                    </>
+                  ) : (
+                    <>
+                      YOU&apos;RE
+                      <br />
+                      BOTH HERE
+                    </>
+                  )}
+                </h1>
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
+                  {partnerAlreadyDone
+                    ? 'Your other half already snapped their poses. Line up yours next to theirs and press start to complete the strip.'
+                    : "Line up your poses side-by-side. When you're ready, either of you can press start to snap together."}
+                </p>
+
+                <div className="mt-5 flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={cameraStatus !== 'ready'}
+                    onClick={handleStartTogetherSession}
+                    className="font-mono-meta inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-40"
+                  >
+                    <Play className="h-3 w-3 fill-current" />
+                    START!
+                  </button>
+
+                  <span className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] text-[#5c5651]">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    {partnerAlreadyDone
+                      ? 'ready to match'
+                      : rtcStatus === 'connected'
+                        ? 'live video'
+                        : 'both online'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {boothStage === 'capturing' && (
+              <div key="stage-capturing" className="animate-stage-in">
+                <Music className="h-5 w-5 text-[#181615]" />
+                <p className="font-mono-meta mt-3 text-[10px] tracking-[0.2em] text-[#7c756f] uppercase">
+                  POSE 0{activeSlot + 1} OF 0{poseCount}
+                </p>
+
+                <div className="mt-2 flex min-h-[4.5rem] items-center">
+                  <h2
+                    key={activeLyricCue}
+                    className="animate-lyric-in text-2xl leading-[1.06] font-black tracking-tight text-[#181615] uppercase sm:text-3xl"
+                  >
+                    {activeLyricCue}
+                  </h2>
+                </div>
+
+                <p className="font-mono-meta mt-2 text-[9px] tracking-[0.14em] text-[#7c756f] uppercase">
+                  ♪ {songTitle}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleCancelCapture}
+                  className="font-mono-meta mt-5 inline-flex items-center gap-1.5 rounded border border-[#181615]/20 bg-white px-4 py-2 text-[9px] tracking-[0.14em] text-[#3c3734] uppercase hover:border-[#181615]"
+                >
+                  <Square className="h-2.5 w-2.5 fill-current" />
+                  CANCEL
+                </button>
+              </div>
+            )}
+
+            {boothStage === 'dispensing' && (
+              <div key="stage-dispensing" className="animate-stage-in">
+                <Sparkles className="h-6 w-6 fill-[#181615] text-[#181615]" />
+                <h1 className="mt-3 text-3xl leading-[0.98] font-black tracking-tight text-[#181615] uppercase sm:text-4xl lg:text-[42px]">
+                  UR
+                  <br />
+                  STRIP
+                </h1>
+                <p className="mt-3 max-w-[260px] text-xs leading-relaxed text-[#5c5651]">
+                  Fresh out of the booth. Download your high-res photo strip or tweak the film,
+                  frame, and notes on the right.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={handleDownloadPng}
+                  className="font-mono-meta mt-5 inline-flex items-center gap-2 rounded bg-[#181615] px-5 py-3 text-[10px] font-medium tracking-[0.16em] text-white uppercase shadow-xs transition hover:bg-[#312d2b] active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {isExporting ? 'EXPORTING...' : 'DOWNLOAD PNG'}
+                </button>
+
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="font-mono-meta inline-flex items-center gap-1.5 text-[9px] tracking-[0.12em] text-[#5c5651] uppercase hover:text-[#181615]"
+                  >
+                    <Link2 className="h-3 w-3" />
+                    {copiedLink ? 'LINK COPIED!' : 'SHARE LINK TO JOIN'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* CENTER LIVE STRIP / DISPENSER */}
+          <div className="order-2 sm:col-start-1 sm:row-span-2 lg:col-start-2 lg:row-span-1">
+            {boothStage === 'dispensing' ? (
+              <DispenserStage
+                activeRole={activeRole}
+                leftPhotos={leftPhotos}
+                rightPhotos={rightPhotos}
+                leftFilters={leftFilters}
+                rightFilters={rightFilters}
+                globalFilter={globalFilter}
+                poseCount={poseCount}
+                layoutId={layoutId}
+                frameRatio={frameRatio}
+                frameTheme={frameTheme}
+                captionMode={captionMode}
+                leftNote={leftNote}
+                rightNote={rightNote}
+                city1={city1}
+                city2={city2}
+                songTitle={songTitle}
+                songLyric={songLyric}
+                stripTitle={stripTitle}
+                showTitle={showTitle}
+                dateLabel={dateLabel}
+                onRetakeAll={() =>
+                  setBoothStage(
+                    partnerAlreadyDone ? 'ready' : partnerOnline ? 'ready' : 'halfReady'
+                  )
+                }
+              />
+            ) : (
+              <PhotoStrip
+                leftPhotos={leftPhotos}
+                rightPhotos={rightPhotos}
+                leftFilters={leftFilters}
+                rightFilters={rightFilters}
+                globalFilter={globalFilter}
+                onChangeSlotFilter={handleChangeSlotFilter}
+                poseCount={poseCount}
+                layoutId={layoutId}
+                frameRatio={frameRatio}
+                collageRatio={collageRatio}
+                frameTheme={frameTheme}
+                showTitle={showTitle}
+                stripTitle={stripTitle}
+                captionMode={captionMode}
+                leftNote={leftNote}
+                rightNote={rightNote}
+                activeRole={activeRole}
+                activeSlot={activeSlot}
+                retakingSlot={retakingSlot}
+                onSelectSlot={setActiveSlot}
+                onStartRetake={(idx) => {
+                  setActiveSlot(idx);
+                  setRetakingSlot(idx);
+                }}
+                onCancelRetake={() => setRetakingSlot(null)}
+                onUploadSingleSlot={handleUploadSingleSlot}
+                onUploadMultiple={handleUploadMultiple}
+                videoRef={videoRef}
+                streamRef={streamRef}
+                remoteStream={remoteStream}
+                cameraStatus={cameraStatus}
+                cameraError={cameraError}
+                mirrorCamera={mirrorCamera}
+                onToggleMirror={() => setMirrorCamera((v) => !v)}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled((v) => !v)}
+                countdown={countdown}
+                isAutoRunning={isAutoRunning}
+                onToggleCamera={toggleCamera}
+                onStartCamera={startCamera}
+                onSingleShot={handleSingleShot}
+                onCancelCapture={handleCancelCapture}
+                city1={city1}
+                city2={city2}
+                songTitle={songTitle}
+                songLyric={songLyric}
+                dateLabel={dateLabel}
+              />
+            )}
+          </div>
+
+          {/* RIGHT CUSTOMIZATION PANEL */}
+          <div className="order-3 sm:col-start-2 lg:col-start-3">
+            <EditorialDetails
+              activeRole={activeRole}
+              onSwitchRole={(nextRole) => {
+                setActiveRole(nextRole);
+                setActiveSlot(0);
+              }}
+              poseCount={poseCount}
+              onChangePoseCount={handleChangePoseCount}
+              layoutId={layoutId}
+              onChangeLayoutId={(val) => {
+                setLayoutId(val);
+              }}
+              frameRatio={frameRatio}
+              onChangeFrameRatio={(val) => {
+                setFrameRatio(val);
+              }}
+              collageRatio={collageRatio}
+              onChangeCollageRatio={(val) => {
+                setCollageRatio(val);
+              }}
+              frameThemeValue={frameTheme}
+              onChangeFrameTheme={(val) => {
+                setFrameTheme(val);
+              }}
+              showTitle={showTitle}
+              onChangeShowTitle={(val) => {
+                setShowTitle(val);
+              }}
+              stripTitle={stripTitle}
+              onChangeStripTitle={(val) => {
+                setStripTitle(val);
+              }}
+              captionMode={captionMode}
+              onChangeCaptionMode={(val) => {
+                setCaptionMode(val);
+              }}
+              leftNote={leftNote}
+              onChangeLeftNote={(val) => {
+                setLeftNote(val);
+              }}
+              rightNote={rightNote}
+              onChangeRightNote={(val) => {
+                setRightNote(val);
+              }}
+              globalFilter={globalFilter}
+              onApplyGlobalFilter={handleChangeGlobalFilter}
+              city1={city1}
+              onChangeCity1={(val) => {
+                markDirty();
+                setCity1(val);
+              }}
+              city2={city2}
+              onChangeCity2={(val) => {
+                markDirty();
+                setCity2(val);
+              }}
+              songTitle={songTitle}
+              onChangeSongTitle={(val) => {
+                markDirty();
+                setSongTitle(val);
+              }}
+              songLyric={songLyric}
+              onChangeSongLyric={(val) => {
+                markDirty();
+                setSongLyric(val);
+              }}
+            />
+          </div>
+        </div>
+      </main>
+
+      <JoinCodeModal
+        isOpen={isJoinOpen}
+        onClose={() => setIsJoinOpen(false)}
+        onJoinCode={handleJoinCode}
+      />
+    </div>
+  );
+}
