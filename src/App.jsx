@@ -63,8 +63,8 @@ export default function App() {
   const [showTitle, setShowTitle] = useState(true);
   const [stripTitle, setStripTitle] = useState('OTHER HALF');
   const [captionMode, setCaptionMode] = useState('single');
-  const [leftNote, setLeftNote] = useState('Thinking of you from miles away');
-  const [rightNote, setRightNote] = useState('Counting days until we meet');
+  const [leftNote, setLeftNote] = useState('Same frame, wherever we are');
+  const [rightNote, setRightNote] = useState('Always in your corner');
 
   const [activeRole, setActiveRole] = useState('left');
   const [activeSlot, setActiveSlot] = useState(0);
