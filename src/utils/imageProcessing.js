@@ -83,7 +83,19 @@ export function getDefaultLayoutForCount(count) {
   return list[0].id;
 }
 
-function drawCover(ctx, source, srcW, srcH, dx, dy, dW, dH, mirror = false) {
+export const CAPTION_POSITIONS = [
+  { id: 'above', label: 'Above' },
+  { id: 'overlay-top', label: 'On Top' },
+  { id: 'overlay-center', label: 'Center' },
+  { id: 'overlay-bottom', label: 'On Bottom' },
+  { id: 'below', label: 'Below' },
+];
+
+export function createDefaultCaptions() {
+  return Array.from({ length: 4 }, () => ({ text: '', position: 'below' }));
+}
+
+export function drawCover(ctx, source, srcW, srcH, dx, dy, dW, dH, mirror = false) {
   const srcRatio = srcW / srcH;
   const dstRatio = dW / dH;
 
@@ -219,7 +231,7 @@ export function compressForSupabase(dataUrl, options = {}) {
   });
 }
 
-function loadImage(src) {
+export function loadImage(src) {
   return new Promise((resolve, reject) => {
     if (!src || src === 'data:,') {
       reject(new Error('Empty image source'));
@@ -237,7 +249,7 @@ function clamp255(v) {
   return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
-function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
+export function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
   const imageData = ctx.getImageData(x, y, w, h);
   const d = imageData.data;
 
@@ -299,7 +311,7 @@ function applyFilmGrade(ctx, x, y, w, h, filterId = 'bw') {
   ctx.putImageData(imageData, x, y);
 }
 
-function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
+export function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
   const words = text.split(/\s+/).filter(Boolean);
   const lines = [];
   let current = '';
@@ -320,11 +332,83 @@ function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
   return lines;
 }
 
+export function drawPhotoCaption(
+  ctx,
+  caption,
+  x,
+  y,
+  w,
+  h,
+  { isDarkTheme = false, fontSize = 24 } = {}
+) {
+  const text = (caption?.text || '').trim();
+  if (!text) return;
+
+  const pos = caption?.position || 'below';
+  ctx.save();
+  ctx.font = `italic 500 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const maxLineW = Math.max(80, w - 28);
+  const lines = wrapTextLines(ctx, text, maxLineW, 2);
+  const lineH = Math.round(fontSize * 1.18);
+  const totalTextH = lines.length * lineH;
+
+  if (pos === 'above' || pos === 'below') {
+    ctx.fillStyle = isDarkTheme ? '#e8e2dd' : '#2c2927';
+    const baseY =
+      pos === 'above'
+        ? y - 14 - ((lines.length - 1) * lineH) / 2
+        : y + h + 16 + ((lines.length - 1) * lineH) / 2;
+    lines.forEach((line, i) => {
+      const ly = baseY + (i - (lines.length - 1) / 2) * lineH;
+      ctx.fillText(line, x + w / 2, ly);
+    });
+    ctx.restore();
+    return;
+  }
+
+  // Overlay inside photo with high-contrast frosted dark pill
+  const widestLine = lines.reduce(
+    (max, line) => Math.max(max, ctx.measureText(line).width),
+    0
+  );
+  const padX = Math.round(fontSize * 0.7);
+  const padY = Math.round(fontSize * 0.36);
+  const pillW = Math.min(w - 20, widestLine + padX * 2);
+  const pillH = totalTextH + padY * 2;
+  const pillX = x + (w - pillW) / 2;
+
+  let pillY;
+  if (pos === 'overlay-top') {
+    pillY = y + 14;
+  } else if (pos === 'overlay-center') {
+    pillY = y + (h - pillH) / 2;
+  } else {
+    pillY = y + h - pillH - 14;
+  }
+
+  ctx.fillStyle = 'rgba(24, 22, 21, 0.68)';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, Math.min(18, pillH / 2));
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  lines.forEach((line, i) => {
+    const ly = pillY + padY + lineH * (i + 0.5);
+    ctx.fillText(line, x + w / 2, ly);
+  });
+  ctx.restore();
+}
+
 export async function exportStripPng({
   leftPhotos,
   rightPhotos,
   leftFilters = ['bw', 'bw', 'bw', 'bw'],
   rightFilters = ['bw', 'bw', 'bw', 'bw'],
+  leftCaptions = [],
+  rightCaptions = [],
   globalFilter = 'bw',
   poseCount = 4,
   layoutId = 'strip4x2',
@@ -403,9 +487,18 @@ export async function exportStripPng({
       : 340;
   const footerH = Math.max(140, baseFooterH - titleDrop);
 
+  const allActiveCaptions = [
+    ...(leftCaptions || []).slice(0, count),
+    ...(rightCaptions || []).slice(0, count),
+  ];
+  const hasOuterCaptions = allActiveCaptions.some(
+    (c) => (c?.text || '').trim() && (c.position === 'above' || c.position === 'below')
+  );
+
   const availW = outW - marginX * 2;
   const colGap = layout === 'postcard' ? 48 : isTwin ? 56 : layout === 'square' ? 18 : 30;
-  const rowGap = layout === 'contact' ? 44 : layout === 'square' ? 18 : 28;
+  const baseRowGap = layout === 'contact' ? 44 : layout === 'square' ? 18 : 28;
+  const rowGap = hasOuterCaptions ? baseRowGap + 38 : baseRowGap;
 
   const useHorizontalGrid = isWideCollage && count >= 2 && layout !== 'cinema' && layout !== 'hero3';
   const cols = useHorizontalGrid ? (count === 4 ? 4 : count * 2) : 2;
@@ -417,17 +510,18 @@ export async function exportStripPng({
   } else {
     const baseColW = Math.floor((availW - colGap) / 2);
     const baseCellH = Math.round(baseColW / effectiveRatio);
+    const outerPad = hasOuterCaptions ? 46 : 0;
     if (count === 1 && layout === 'cinema') {
       const cRatio = overlayImg ? effectiveRatio : Math.max(frameMeta.ratio, 1.15);
-      availH = Math.round(availW / cRatio) * 2 + 36;
+      availH = Math.round(availW / cRatio) * 2 + 36 + outerPad;
     } else if (count === 2 && layout === 'staggered') {
-      availH = Math.round(baseCellH * 0.22) + baseCellH * 2 + rowGap;
+      availH = Math.round(baseCellH * 0.22) + baseCellH * 2 + rowGap + outerPad;
     } else if (count === 3 && layout === 'hero3') {
       const subW = Math.floor((baseColW - 20) / 2);
-      availH = baseCellH + 24 + Math.round(subW / effectiveRatio);
+      availH = baseCellH + 24 + Math.round(subW / effectiveRatio) + outerPad;
     } else {
       const contactExtra = layout === 'contact' ? 26 * count : 0;
-      availH = baseCellH * count + rowGap * (count - 1) + contactExtra;
+      availH = baseCellH * count + rowGap * (count - 1) + contactExtra + outerPad;
     }
   }
 
@@ -718,6 +812,15 @@ export async function exportStripPng({
       ctx.strokeStyle = isDarkTheme ? 'rgba(255, 255, 255, 0.14)' : 'rgba(23, 21, 20, 0.08)';
       ctx.lineWidth = 2;
       ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+    }
+
+    const slotCaption =
+      frame.role === 'left' ? leftCaptions?.[frame.idx] : rightCaptions?.[frame.idx];
+    if (slotCaption?.text?.trim()) {
+      drawPhotoCaption(ctx, slotCaption, frame.x, frame.y, frame.w, frame.h, {
+        isDarkTheme,
+        fontSize: Math.max(20, Math.round(frame.w * 0.044)),
+      });
     }
   }
 

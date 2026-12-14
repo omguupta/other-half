@@ -13,6 +13,8 @@ export function DispenserStage({
   rightPhotos,
   leftFilters,
   rightFilters,
+  leftCaptions,
+  rightCaptions,
   globalFilter,
   poseCount = 4,
   layoutId = 'strip4x2',
@@ -75,22 +77,53 @@ export function DispenserStage({
   const renderCell = (dataRole, visualSide, idx) => {
     const photos = dataRole === 'left' ? leftPhotos : rightPhotos;
     const filters = dataRole === 'left' ? leftFilters : rightFilters;
+    const captions = dataRole === 'left' ? leftCaptions : rightCaptions;
     const src = photos[idx];
     const filterId = filters?.[idx] || globalFilter || 'bw';
     const filterClass = getFilterCssClass(filterId);
+    const slotCaption = captions?.[idx];
+    const captionText = (slotCaption?.text || '').trim();
+    const captionPos = slotCaption?.position || 'below';
+
+    const renderOverlayCaption = () => {
+      if (!captionText || captionPos === 'above' || captionPos === 'below') return null;
+      const posClass =
+        captionPos === 'overlay-top'
+          ? 'top-1.5 items-start'
+          : captionPos === 'overlay-center'
+            ? 'inset-y-0 items-center'
+            : 'bottom-1.5 items-end';
+      return (
+        <div className={`pointer-events-none absolute inset-x-1.5 z-20 flex justify-center ${posClass}`}>
+          <span className="font-editorial line-clamp-2 max-w-full rounded-full bg-[#181615]/75 px-2 py-0.5 text-center text-[10px] leading-tight text-white italic shadow-xs">
+            {captionText}
+          </span>
+        </div>
+      );
+    };
 
     return (
-      <div
-        key={`${dataRole}-${idx}`}
-        style={{ aspectRatio: slotAspect }}
-        className={`relative w-full ${
-          hasFrameOverlay
-            ? 'bg-transparent'
-            : isDarkTheme
-              ? 'overflow-hidden bg-[#24201e]'
-              : 'overflow-hidden bg-[#efeae4]'
-        }`}
-      >
+      <div key={`${dataRole}-${idx}`} className="flex w-full flex-col">
+        {captionText && captionPos === 'above' && (
+          <p
+            className={`font-editorial mb-0.5 line-clamp-2 text-center text-[10px] leading-tight italic ${
+              isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#2c2927]'
+            }`}
+          >
+            {captionText}
+          </p>
+        )}
+
+        <div
+          style={{ aspectRatio: slotAspect }}
+          className={`relative w-full ${
+            hasFrameOverlay
+              ? 'bg-transparent'
+              : isDarkTheme
+                ? 'overflow-hidden bg-[#24201e]'
+                : 'overflow-hidden bg-[#efeae4]'
+          }`}
+        >
         <div
           style={innerWindowStyle}
           className={
@@ -126,6 +159,19 @@ export function DispenserStage({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
           />
+        )}
+
+        {renderOverlayCaption()}
+        </div>
+
+        {captionText && captionPos === 'below' && (
+          <p
+            className={`font-editorial mt-0.5 line-clamp-2 text-center text-[10px] leading-tight italic ${
+              isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#2c2927]'
+            }`}
+          >
+            {captionText}
+          </p>
         )}
       </div>
     );

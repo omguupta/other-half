@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, RotateCcw, Upload, X } from 'lucide-react';
+import { Camera, ImagePlus, MessageSquareText, RotateCcw, Upload, X } from 'lucide-react';
 import {
   getCollageRatioMeta,
   getDefaultLayoutForCount,
@@ -18,6 +18,10 @@ export function PhotoStrip({
   rightPhotos,
   leftFilters,
   rightFilters,
+  leftCaptions,
+  rightCaptions,
+  selectedCaptionTarget,
+  onSelectCaptionTarget,
   globalFilter,
   poseCount = 4,
   layoutId,
@@ -239,8 +243,19 @@ export function PhotoStrip({
         ? leftFilters?.[index] || globalFilter || 'bw'
         : rightFilters?.[index] || globalFilter || 'bw';
     const filterClass = getFilterCssClass(slotFilter);
+    const slotCaption = isBoothMode
+      ? null
+      : dataRole === 'left'
+        ? leftCaptions?.[index]
+        : rightCaptions?.[index];
+    const captionText = (slotCaption?.text || '').trim();
+    const captionPos = slotCaption?.position || 'below';
     const isMyColumn = activeRole === dataRole;
     const isSelected = isBoothMode && isMyColumn && activeSlot === index;
+    const isCaptionSelected =
+      !isBoothMode &&
+      selectedCaptionTarget?.role === dataRole &&
+      selectedCaptionTarget?.index === index;
     const isRetakingThis = isBoothMode && isMyColumn && retakingSlot === index;
 
     const slotRatioNum = hasFrameOverlay
@@ -248,27 +263,56 @@ export function PhotoStrip({
       : overrideBaseRatio || effectiveSlotRatio;
     const aspectValue = `${slotRatioNum.toFixed(4)}`;
 
+    const renderOverlayCaption = () => {
+      if (!captionText || captionPos === 'above' || captionPos === 'below') return null;
+      const posClass =
+        captionPos === 'overlay-top'
+          ? 'top-2 items-start'
+          : captionPos === 'overlay-center'
+            ? 'inset-y-0 items-center'
+            : 'bottom-2 items-end';
+      return (
+        <div className={`pointer-events-none absolute inset-x-2 z-20 flex justify-center ${posClass}`}>
+          <span className="font-editorial line-clamp-2 max-w-full rounded-full bg-[#181615]/75 px-2.5 py-0.5 text-center text-[11px] leading-tight text-white italic shadow-xs backdrop-blur-xs">
+            {captionText}
+          </span>
+        </div>
+      );
+    };
+
     return (
-      <div
-        key={`${dataRole}-${index}`}
-        onClick={() => {
-          if (isBoothMode && isMyColumn && !isAutoRunning) {
-            onSelectSlot?.(index);
-          }
-        }}
-        style={{ aspectRatio: aspectValue }}
-        className={`group relative w-full transition-shadow duration-200 ${
-          hasFrameOverlay
-            ? 'overflow-visible bg-transparent'
-            : isDarkTheme
-              ? 'overflow-hidden rounded-sm bg-[#24201e]'
-              : 'overflow-hidden rounded-sm bg-[#efeae4]'
-        } ${isBoothMode && isMyColumn ? 'cursor-pointer' : 'cursor-default'} ${
-          isSelected
-            ? 'ring-2 ring-[#181615] ring-offset-2 ring-offset-white'
-            : ''
-        }`}
-      >
+      <div key={`${dataRole}-${index}`} className="flex w-full flex-col">
+        {captionText && captionPos === 'above' && (
+          <p
+            className={`font-editorial mb-1 line-clamp-2 text-center text-[11px] leading-tight italic ${
+              isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#2c2927]'
+            }`}
+          >
+            {captionText}
+          </p>
+        )}
+
+        <div
+          onClick={() => {
+            if (isBoothMode && isMyColumn && !isAutoRunning) {
+              onSelectSlot?.(index);
+            } else if (!isBoothMode && onSelectCaptionTarget) {
+              onSelectCaptionTarget({ role: dataRole, index });
+            }
+          }}
+          style={{ aspectRatio: aspectValue }}
+          className={`group relative w-full transition-shadow duration-200 ${
+            hasFrameOverlay
+              ? 'overflow-visible bg-transparent'
+              : isDarkTheme
+                ? 'overflow-hidden rounded-sm bg-[#24201e]'
+                : 'overflow-hidden rounded-sm bg-[#efeae4]'
+          } ${(isBoothMode && isMyColumn) || (!isBoothMode && onSelectCaptionTarget) ? 'cursor-pointer' : 'cursor-default'} ${
+            isSelected || isCaptionSelected
+              ? 'ring-2 ring-[#181615] ring-offset-2 ring-offset-white'
+              : ''
+          }`}
+        >
         {topTag && (
           <span className="font-mono-meta pointer-events-none absolute top-1.5 left-1.5 z-20 rounded bg-black/65 px-1.5 py-0.5 text-[7px] tracking-widest text-white/90 uppercase">
             {topTag}
@@ -295,6 +339,26 @@ export function PhotoStrip({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
+            )}
+
+            {renderOverlayCaption()}
+
+            {!isBoothMode && onSelectCaptionTarget && (
+              <button
+                type="button"
+                title="Add or edit caption on this photo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectCaptionTarget({ role: dataRole, index });
+                }}
+                className={`absolute top-1.5 right-1.5 z-25 inline-flex h-6 w-6 items-center justify-center rounded-full shadow-xs transition ${
+                  captionText || isCaptionSelected
+                    ? 'bg-[#181615] text-white opacity-95'
+                    : 'bg-white/90 text-[#181615] opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                <MessageSquareText className="h-3 w-3" />
+              </button>
             )}
 
             {isBoothMode && isMyColumn && !isAutoRunning && (
@@ -361,6 +425,26 @@ export function PhotoStrip({
                 className="pointer-events-none absolute inset-0 z-10 h-full w-full object-contain"
               />
             )}
+
+            {renderOverlayCaption()}
+
+            {!isBoothMode && onSelectCaptionTarget && (
+              <button
+                type="button"
+                title="Add or edit caption on this photo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectCaptionTarget({ role: dataRole, index });
+                }}
+                className={`absolute top-1.5 right-1.5 z-25 inline-flex h-6 w-6 items-center justify-center rounded-full shadow-xs transition ${
+                  captionText || isCaptionSelected
+                    ? 'bg-[#181615] text-white opacity-95'
+                    : 'bg-white/90 text-[#181615] opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                <MessageSquareText className="h-3 w-3" />
+              </button>
+            )}
             <span
               className={`font-mono-meta relative z-20 text-[10px] font-medium tracking-[0.16em] ${
                 isDarkTheme
@@ -392,6 +476,17 @@ export function PhotoStrip({
               </button>
             )}
           </div>
+        )}
+        </div>
+
+        {captionText && captionPos === 'below' && (
+          <p
+            className={`font-editorial mt-1 line-clamp-2 text-center text-[11px] leading-tight italic ${
+              isDarkTheme ? 'text-[#e8e2dd]' : 'text-[#2c2927]'
+            }`}
+          >
+            {captionText}
+          </p>
         )}
       </div>
     );

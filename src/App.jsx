@@ -25,10 +25,12 @@ import { EditorialDetails, SONG_PRESETS } from './components/EditorialDetails';
 import { JoinCodeModal } from './components/JoinCodeModal';
 import {
   captureVideoFrame,
+  createDefaultCaptions,
   exportStripPng,
   getDefaultLayoutForCount,
   processUploadedImage,
 } from './utils/imageProcessing';
+import { buildDefaultCouplePairs } from './utils/reelGenerator';
 import { playCountdownBeep, playPrinterSound, playShutterSound } from './utils/audio';
 import {
   buildShareableUrl,
@@ -70,6 +72,14 @@ export default function App() {
   const [rightPhotos, setRightPhotos] = useState([null, null, null, null]);
   const [leftFilters, setLeftFilters] = useState(['bw', 'bw', 'bw', 'bw']);
   const [rightFilters, setRightFilters] = useState(['bw', 'bw', 'bw', 'bw']);
+  const [leftCaptions, setLeftCaptions] = useState(() => createDefaultCaptions());
+  const [rightCaptions, setRightCaptions] = useState(() => createDefaultCaptions());
+  const [selectedCaptionTarget, setSelectedCaptionTarget] = useState({ role: 'left', index: 0 });
+  const [tabSwitchSignal, setTabSwitchSignal] = useState(0);
+  const [couplePairs, setCouplePairs] = useState(() => buildDefaultCouplePairs(4));
+  const [pairsCustomized, setPairsCustomized] = useState(false);
+  const [directionMode, setDirectionMode] = useState('random');
+  const [customPattern, setCustomPattern] = useState('UDRL');
   const [globalFilter, setGlobalFilter] = useState('bw');
   const [poseCount, setPoseCount] = useState(4);
   const [layoutId, setLayoutId] = useState('strip4x2');
@@ -110,6 +120,7 @@ export default function App() {
   const [isAutoRunning, setIsAutoRunning] = useState(false);
 
   const [remoteStream, setRemoteStream] = useState(null);
+  const [remoteFallbackFrame, setRemoteFallbackFrame] = useState(null);
   const [partnerOnline, setPartnerOnline] = useState(false);
   const [rtcStatus, setRtcStatus] = useState('waiting');
 
@@ -139,6 +150,8 @@ export default function App() {
   rightNoteRef.current = rightNote;
   const poseCountRef = useRef(poseCount);
   poseCountRef.current = poseCount;
+  const pairsCustomizedRef = useRef(pairsCustomized);
+  pairsCustomizedRef.current = pairsCustomized;
   const saveInFlightRef = useRef(false);
   const queuedSaveRef = useRef(false);
 
@@ -240,6 +253,8 @@ export default function App() {
       leftPhotosRef.current = nextLeft;
       rightPhotosRef.current = nextRight;
       setPoseCount(nextCount);
+      setCouplePairs(buildDefaultCouplePairs(nextCount));
+      setPairsCustomized(false);
       setLayoutId(session.layoutId || getDefaultLayoutForCount(nextCount));
       setFrameRatio(session.frameRatio || '4:5');
       setCollageRatio(session.collageRatio || 'auto');
@@ -553,6 +568,9 @@ export default function App() {
       if (forcedPoseCount && effectiveCount !== poseCountRef.current) {
         setPoseCount(effectiveCount);
         setLayoutId(getDefaultLayoutForCount(effectiveCount));
+        if (!pairsCustomizedRef.current) {
+          setCouplePairs(buildDefaultCouplePairs(effectiveCount));
+        }
       }
 
       const cues = getCuesForCurrentSong();
@@ -639,12 +657,14 @@ export default function App() {
     if (!hydrated || !sessionCode) return;
 
     setRemoteStream(null);
+    setRemoteFallbackFrame(null);
     setPartnerOnline(false);
     setRtcStatus('waiting');
 
     const room = createLivePartnerRoom(sessionCode, {
       role: activeRole,
       getLocalStream: () => streamRef.current,
+      getLocalVideoEl: () => videoRef.current,
       onPartnerOnlineChange: (online) => {
         setPartnerOnline(online);
         if (online) {
@@ -657,6 +677,12 @@ export default function App() {
       },
       onRemoteStreamChange: (stream) => {
         setRemoteStream(stream);
+        if (stream) {
+          setRemoteFallbackFrame(null);
+        }
+      },
+      onRemoteFrameChange: (frameDataUrl) => {
+        setRemoteFallbackFrame(frameDataUrl);
       },
       onRtcStatusChange: (status) => {
         setRtcStatus(status);
@@ -789,6 +815,17 @@ export default function App() {
     setPoseCount(clamped);
     setLayoutId(getDefaultLayoutForCount(clamped));
     setActiveSlot((prev) => (prev >= clamped ? 0 : prev));
+    if (!pairsCustomized) {
+      setCouplePairs(buildDefaultCouplePairs(clamped));
+    }
+  };
+
+  const handleChangeSlotCaption = (role, index, nextCaption) => {
+    if (role === 'left') {
+      setLeftCaptions((prev) => prev.map((c, i) => (i === index ? nextCaption : c)));
+    } else {
+      setRightCaptions((prev) => prev.map((c, i) => (i === index ? nextCaption : c)));
+    }
   };
 
   const handleUploadSingleSlot = async (role, index, file) => {
@@ -885,6 +922,14 @@ export default function App() {
     setRightPhotos(empty4);
     setLeftFilters(bw4);
     setRightFilters(bw4);
+    setLeftCaptions(createDefaultCaptions());
+    setRightCaptions(createDefaultCaptions());
+    setSelectedCaptionTarget({ role: 'left', index: 0 });
+    setCouplePairs(buildDefaultCouplePairs(4));
+    setPairsCustomized(false);
+    setDirectionMode('random');
+    setCustomPattern('UDRL');
+    setRemoteFallbackFrame(null);
     setGlobalFilter('bw');
     setPoseCount(4);
     setLayoutId('strip4x2');
@@ -914,6 +959,8 @@ export default function App() {
         activeRole === 'right' ? leftPhotosRef.current : rightPhotosRef.current;
       const exportLeftFilters = activeRole === 'right' ? rightFilters : leftFilters;
       const exportRightFilters = activeRole === 'right' ? leftFilters : rightFilters;
+      const exportLeftCaptions = activeRole === 'right' ? rightCaptions : leftCaptions;
+      const exportRightCaptions = activeRole === 'right' ? leftCaptions : rightCaptions;
       const exportLeftNote = activeRole === 'right' ? rightNoteRef.current : leftNoteRef.current;
       const exportRightNote = activeRole === 'right' ? leftNoteRef.current : rightNoteRef.current;
 
@@ -922,6 +969,8 @@ export default function App() {
         rightPhotos: exportRightPhotos,
         leftFilters: exportLeftFilters,
         rightFilters: exportRightFilters,
+        leftCaptions: exportLeftCaptions,
+        rightCaptions: exportRightCaptions,
         globalFilter,
         poseCount,
         layoutId,
@@ -1250,6 +1299,7 @@ export default function App() {
                 videoRef={videoRef}
                 streamRef={streamRef}
                 remoteStream={remoteStream}
+                remoteFallbackFrame={remoteFallbackFrame}
                 cameraStatus={cameraStatus}
                 cameraError={cameraError}
                 mirrorCamera={mirrorCamera}
@@ -1502,6 +1552,8 @@ export default function App() {
                 rightPhotos={rightPhotos}
                 leftFilters={leftFilters}
                 rightFilters={rightFilters}
+                leftCaptions={leftCaptions}
+                rightCaptions={rightCaptions}
                 globalFilter={globalFilter}
                 poseCount={poseCount}
                 layoutId={layoutId}
@@ -1608,6 +1660,13 @@ export default function App() {
                 rightPhotos={rightPhotos}
                 leftFilters={leftFilters}
                 rightFilters={rightFilters}
+                leftCaptions={leftCaptions}
+                rightCaptions={rightCaptions}
+                selectedCaptionTarget={selectedCaptionTarget}
+                onSelectCaptionTarget={(target) => {
+                  setSelectedCaptionTarget(target);
+                  setTabSwitchSignal((s) => s + 1);
+                }}
                 globalFilter={globalFilter}
                 poseCount={poseCount}
                 layoutId={layoutId}
@@ -1689,6 +1748,32 @@ export default function App() {
                   markDirty();
                   setSongLyric(val);
                 }}
+                leftPhotos={leftPhotos}
+                rightPhotos={rightPhotos}
+                leftFilters={leftFilters}
+                rightFilters={rightFilters}
+                leftCaptions={leftCaptions}
+                rightCaptions={rightCaptions}
+                onChangeSlotCaption={handleChangeSlotCaption}
+                selectedCaptionTarget={selectedCaptionTarget}
+                onSelectCaptionTarget={setSelectedCaptionTarget}
+                couplePairs={couplePairs}
+                onChangeCouplePairs={(nextPairs) => {
+                  setPairsCustomized(true);
+                  setCouplePairs(nextPairs);
+                }}
+                onResetCouplePairs={() => {
+                  setPairsCustomized(false);
+                  setCouplePairs(buildDefaultCouplePairs(poseCount));
+                  showToast('Couple pairs reset to default match!');
+                }}
+                directionMode={directionMode}
+                onChangeDirectionMode={setDirectionMode}
+                customPattern={customPattern}
+                onChangeCustomPattern={setCustomPattern}
+                dateLabel={dateLabel}
+                onNotify={showToast}
+                tabSwitchSignal={tabSwitchSignal}
               />
 
               {/* Desktop Download & Copy Share Link */}

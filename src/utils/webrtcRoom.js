@@ -2,20 +2,43 @@ import { supabase } from '../lib/supabase';
 import { normalizeCode } from './sync';
 
 const RTC_CONFIG = {
-  iceCandidatePoolSize: 2,
+  iceCandidatePoolSize: 4,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    {
+      urls: 'turn:openrelay.metered.ca:80',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+    {
+      urls: 'turn:openrelay.metered.ca:443',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+    {
+      urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
   ],
 };
+
+const FALLBACK_FRAME_W = 240;
+const FALLBACK_FRAME_H = 300;
+const FALLBACK_INTERVAL_MS = 160;
+const FALLBACK_DELAY_MS = 4000;
+const HELLO_INTERVAL_MS = 1500;
 
 export function createLivePartnerRoom(
   rawCode,
   {
     role,
     getLocalStream,
+    getLocalVideoEl,
     onPartnerOnlineChange,
     onRemoteStreamChange,
+    onRemoteFrameChange,
     onRtcStatusChange,
     onCoCaptureTrigger,
   }
@@ -37,10 +60,24 @@ export function createLivePartnerRoom(
   let partnerOnline = false;
   let destroyed = false;
   let negotiating = false;
-  let attemptedInitialOffer = false;
   let lastOfferAt = 0;
   let lastRemoteStreamId = null;
-  let retryTimer = null;
+  let isRtcConnected = false;
+
+  let helloInterval = null;
+  let fallbackStartTimer = null;
+  let fallbackSendInterval = null;
+  let fallbackCanvas = null;
+  let fallbackCtx = null;
+  let fallbackSending = false;
+
+  const isPeerConnected = () =>
+    Boolean(
+      pc &&
+        (pc.connectionState === 'connected' ||
+          pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed')
+    );
 
   const emitRemoteStream = (stream) => {
     if (destroyed) return;
@@ -50,23 +87,117 @@ export function createLivePartnerRoom(
     onRemoteStreamChange?.(stream || null);
   };
 
+  const stopFallbackSender = () => {
+    if (fallbackStartTimer) {
+      clearTimeout(fallbackStartTimer);
+      fallbackStartTimer = null;
+    }
+    if (fallbackSendInterval) {
+      clearInterval(fallbackSendInterval);
+      fallbackSendInterval = null;
+    }
+  };
+
+  const clearRemoteFallbackFrame = () => {
+    if (!destroyed) {
+      onRemoteFrameChange?.(null);
+    }
+  };
+
+  const startFallbackSenderLoop = () => {
+    if (destroyed || fallbackSendInterval || isPeerConnected()) return;
+
+    if (!fallbackCanvas) {
+      fallbackCanvas = document.createElement('canvas');
+      fallbackCanvas.width = FALLBACK_FRAME_W;
+      fallbackCanvas.height = FALLBACK_FRAME_H;
+      fallbackCtx = fallbackCanvas.getContext('2d');
+    }
+
+    fallbackSendInterval = setInterval(async () => {
+      if (destroyed || !partnerOnline || isPeerConnected()) {
+        if (isPeerConnected()) stopFallbackSender();
+        return;
+      }
+      if (fallbackSending) return;
+
+      const videoEl = getLocalVideoEl?.();
+      if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight || videoEl.readyState < 2) {
+        return;
+      }
+
+      try {
+        fallbackSending = true;
+        const srcW = videoEl.videoWidth;
+        const srcH = videoEl.videoHeight;
+        const srcRatio = srcW / srcH;
+        const dstRatio = FALLBACK_FRAME_W / FALLBACK_FRAME_H;
+
+        let sx = 0;
+        let sy = 0;
+        let sW = srcW;
+        let sH = srcH;
+        if (srcRatio > dstRatio) {
+          sW = srcH * dstRatio;
+          sx = (srcW - sW) / 2;
+        } else {
+          sH = srcW / dstRatio;
+          sy = (srcH - sH) / 2;
+        }
+
+        fallbackCtx.drawImage(
+          videoEl,
+          sx,
+          sy,
+          sW,
+          sH,
+          0,
+          0,
+          FALLBACK_FRAME_W,
+          FALLBACK_FRAME_H
+        );
+        const frame = fallbackCanvas.toDataURL('image/jpeg', 0.55);
+        await channel.send({
+          type: 'broadcast',
+          event: 'video-frame',
+          payload: { from: role, frame },
+        });
+      } catch {
+        // Ignore transient frame capture/send errors
+      } finally {
+        fallbackSending = false;
+      }
+    }, FALLBACK_INTERVAL_MS);
+  };
+
+  const scheduleFallbackIfUnconnected = () => {
+    if (destroyed || !partnerOnline || isPeerConnected() || fallbackStartTimer || fallbackSendInterval) {
+      return;
+    }
+    fallbackStartTimer = setTimeout(() => {
+      fallbackStartTimer = null;
+      if (!destroyed && partnerOnline && !isPeerConnected()) {
+        startFallbackSenderLoop();
+      }
+    }, FALLBACK_DELAY_MS);
+  };
+
   const setPartnerOnline = (online) => {
     if (destroyed) return;
     if (partnerOnline !== online) {
       partnerOnline = online;
       onPartnerOnlineChange?.(online);
+      if (online) {
+        scheduleFallbackIfUnconnected();
+      } else {
+        stopFallbackSender();
+        clearRemoteFallbackFrame();
+      }
     }
   };
 
   const setStatus = (status) => {
     if (!destroyed) onRtcStatusChange?.(status);
-  };
-
-  const clearRetryTimer = () => {
-    if (retryTimer) {
-      clearTimeout(retryTimer);
-      retryTimer = null;
-    }
   };
 
   const wireDataChannel = (dc) => {
@@ -86,7 +217,7 @@ export function createLivePartnerRoom(
   };
 
   const cleanupPeer = () => {
-    clearRetryTimer();
+    isRtcConnected = false;
     if (dataChannel) {
       try {
         dataChannel.onmessage = null;
@@ -133,6 +264,38 @@ export function createLivePartnerRoom(
     }
   };
 
+  const startHelloLoop = () => {
+    if (destroyed || helloInterval) return;
+    helloInterval = setInterval(() => {
+      if (destroyed) return;
+      if (isPeerConnected()) {
+        stopHelloLoop();
+        return;
+      }
+      sendSignal({ type: 'peer-hello', role });
+    }, HELLO_INTERVAL_MS);
+  };
+
+  const stopHelloLoop = () => {
+    if (helloInterval) {
+      clearInterval(helloInterval);
+      helloInterval = null;
+    }
+  };
+
+  const attachLocalTracks = (peer) => {
+    const localStream = getLocalStream?.();
+    const videoTracks = localStream ? localStream.getVideoTracks() : [];
+
+    if (videoTracks.length > 0) {
+      videoTracks.forEach((track) => {
+        peer.addTrack(track, localStream);
+      });
+    } else {
+      peer.addTransceiver('video', { direction: 'recvonly' });
+    }
+  };
+
   const buildPeerConnection = () => {
     cleanupPeer();
     const peer = new RTCPeerConnection(RTC_CONFIG);
@@ -148,16 +311,7 @@ export function createLivePartnerRoom(
       };
     }
 
-    const localStream = getLocalStream?.();
-    const videoTracks = localStream ? localStream.getVideoTracks() : [];
-
-    if (videoTracks.length > 0) {
-      videoTracks.forEach((track) => {
-        peer.addTrack(track, localStream);
-      });
-    } else {
-      peer.addTransceiver('video', { direction: 'recvonly' });
-    }
+    attachLocalTracks(peer);
 
     peer.ontrack = (event) => {
       if (destroyed || pc !== peer) return;
@@ -166,8 +320,11 @@ export function createLivePartnerRoom(
           ? event.streams[0]
           : new MediaStream([event.track]);
       emitRemoteStream(stream);
+      isRtcConnected = true;
       setStatus('connected');
-      clearRetryTimer();
+      stopHelloLoop();
+      stopFallbackSender();
+      clearRemoteFallbackFrame();
     };
 
     peer.onicecandidate = (event) => {
@@ -182,12 +339,33 @@ export function createLivePartnerRoom(
       const iceState = peer.iceConnectionState;
 
       if (state === 'connected' || iceState === 'connected' || iceState === 'completed') {
+        isRtcConnected = true;
         setStatus('connected');
-        clearRetryTimer();
+        stopHelloLoop();
+        stopFallbackSender();
+        clearRemoteFallbackFrame();
       } else if (state === 'connecting' || iceState === 'checking') {
         setStatus('connecting');
-      } else if (state === 'failed' || iceState === 'failed') {
-        setStatus('unavailable');
+      } else if (iceState === 'failed') {
+        setStatus('connecting');
+        if (partnerOnline) {
+          scheduleFallbackIfUnconnected();
+        }
+        try {
+          peer.restartIce();
+        } catch {
+          // Ignore restartIce errors on older browsers
+        }
+        if (role === 'left' && partnerOnline && !negotiating) {
+          initiateOffer();
+        }
+      } else if (state === 'failed' || state === 'disconnected') {
+        isRtcConnected = false;
+        if (partnerOnline) {
+          setStatus('connecting');
+          startHelloLoop();
+          scheduleFallbackIfUnconnected();
+        }
       }
     };
 
@@ -210,25 +388,9 @@ export function createLivePartnerRoom(
     }
   };
 
-  const scheduleOfferRetry = () => {
-    clearRetryTimer();
-    retryTimer = setTimeout(() => {
-      if (destroyed || !partnerOnline || role !== 'left') return;
-      const connected =
-        pc &&
-        (pc.connectionState === 'connected' ||
-          pc.iceConnectionState === 'connected' ||
-          pc.iceConnectionState === 'completed');
-      if (!connected && !negotiating) {
-        initiateOffer();
-      }
-    }, 3500);
-  };
-
   const initiateOffer = async () => {
     if (destroyed || role !== 'left' || !partnerOnline || negotiating) return;
     negotiating = true;
-    attemptedInitialOffer = true;
     lastOfferAt = Date.now();
     setStatus('connecting');
 
@@ -237,9 +399,9 @@ export function createLivePartnerRoom(
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       await sendSignal({ type: 'offer', sdp: peer.localDescription });
-      scheduleOfferRetry();
     } catch {
       setStatus('unavailable');
+      scheduleFallbackIfUnconnected();
     } finally {
       negotiating = false;
     }
@@ -254,12 +416,12 @@ export function createLivePartnerRoom(
       setPartnerOnline(isPartnerPresent);
 
       if (isPartnerPresent) {
-        if (role === 'left' && !attemptedInitialOffer) {
+        if (role === 'left' && !pc && !negotiating) {
           initiateOffer();
         }
       } else {
-        attemptedInitialOffer = false;
         cleanupPeer();
+        startHelloLoop();
         setStatus('waiting');
       }
     })
@@ -267,24 +429,23 @@ export function createLivePartnerRoom(
       if (destroyed || !payload || payload.from !== partnerRole) return;
       setPartnerOnline(true);
 
-      if (payload.type === 'hello') {
+      if (payload.type === 'peer-hello' || payload.type === 'hello' || payload.type === 'hello-ack') {
         if (role === 'left') {
-          const connected =
+          const isMidHandshake =
             pc &&
-            (pc.connectionState === 'connected' ||
-              pc.iceConnectionState === 'connected' ||
-              pc.iceConnectionState === 'completed');
-          if (!connected && !negotiating && Date.now() - lastOfferAt > 900) {
+            pc.signalingState === 'have-local-offer' &&
+            Date.now() - lastOfferAt < 3500;
+          if (!isPeerConnected() && !negotiating && !isMidHandshake) {
             initiateOffer();
           }
-        } else {
-          await sendSignal({ type: 'hello-ack' });
+        } else if (!isPeerConnected()) {
+          await sendSignal({ type: 'peer-hello-ack', role });
         }
         return;
       }
 
-      if (payload.type === 'hello-ack') {
-        if (role === 'left' && !attemptedInitialOffer) {
+      if (payload.type === 'peer-hello-ack') {
+        if (role === 'left' && !isPeerConnected() && !negotiating && Date.now() - lastOfferAt > 2500) {
           initiateOffer();
         }
         return;
@@ -308,6 +469,7 @@ export function createLivePartnerRoom(
           await sendSignal({ type: 'answer', sdp: peer.localDescription });
         } catch {
           setStatus('unavailable');
+          scheduleFallbackIfUnconnected();
         }
         return;
       }
@@ -334,6 +496,13 @@ export function createLivePartnerRoom(
         }
       }
     })
+    .on('broadcast', { event: 'video-frame' }, ({ payload }) => {
+      if (destroyed || !payload || payload.from !== partnerRole) return;
+      setPartnerOnline(true);
+      if (!isRtcConnected && payload.frame) {
+        onRemoteFrameChange?.(payload.frame);
+      }
+    })
     .on('broadcast', { event: 'co-capture' }, ({ payload }) => {
       if (destroyed || !payload) return;
       onCoCaptureTrigger?.(payload);
@@ -341,7 +510,8 @@ export function createLivePartnerRoom(
     .subscribe(async (status) => {
       if (status === 'SUBSCRIBED' && !destroyed) {
         await channel.track({ role, joinedAt: Date.now() });
-        await sendSignal({ type: 'hello' });
+        await sendSignal({ type: 'peer-hello', role });
+        startHelloLoop();
       }
     });
 
@@ -351,19 +521,13 @@ export function createLivePartnerRoom(
       const localStream = getLocalStream?.();
       const newTrack = localStream?.getVideoTracks?.()?.[0] || null;
       const sender = pc?.getSenders?.().find((s) => s.track?.kind === 'video' || !s.track);
-      const isConnected =
-        pc &&
-        (pc.connectionState === 'connected' ||
-          pc.iceConnectionState === 'connected' ||
-          pc.iceConnectionState === 'completed');
 
-      // Prefer seamless track replacement without tearing down the active call
-      if (isConnected && sender && newTrack && sender.track) {
+      if (isPeerConnected() && sender && newTrack && sender.track) {
         try {
           await sender.replaceTrack(newTrack);
           return;
         } catch {
-          // Fall back to renegotiation below
+          // Fall back to renegotiation
         }
       }
 
@@ -401,8 +565,8 @@ export function createLivePartnerRoom(
     },
     reconnect: () => {
       if (destroyed) return;
-      attemptedInitialOffer = false;
       cleanupPeer();
+      startHelloLoop();
       if (role === 'left') {
         initiateOffer();
       } else {
@@ -411,6 +575,8 @@ export function createLivePartnerRoom(
     },
     destroy: () => {
       destroyed = true;
+      stopHelloLoop();
+      stopFallbackSender();
       cleanupPeer();
       supabase.removeChannel(channel);
     },

@@ -12,14 +12,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 
-function getStreamId(stream) {
-  return stream && typeof stream.id === 'string' ? stream.id : null;
-}
-
 export function LiveVideoCall({
   videoRef,
   streamRef,
   remoteStream,
+  remoteFallbackFrame,
   cameraStatus,
   cameraError,
   mirrorCamera,
@@ -46,9 +43,7 @@ export function LiveVideoCall({
 
   const syncVideoElementStream = useCallback((el, nextStream) => {
     if (!el) return;
-    const currentId = getStreamId(el.srcObject);
-    const nextId = getStreamId(nextStream);
-    if (currentId !== nextId) {
+    if (el.srcObject !== (nextStream || null)) {
       el.srcObject = nextStream || null;
     }
     if (nextStream && el.paused) {
@@ -80,7 +75,10 @@ export function LiveVideoCall({
   );
 
   useEffect(() => {
-    syncVideoElementStream(localVideoNodeRef.current, cameraStatus === 'ready' ? streamRef?.current : null);
+    syncVideoElementStream(
+      localVideoNodeRef.current,
+      cameraStatus === 'ready' ? streamRef?.current : null
+    );
   }, [cameraStatus, streamRef, syncVideoElementStream]);
 
   useEffect(() => {
@@ -88,6 +86,7 @@ export function LiveVideoCall({
   }, [remoteStream, syncVideoElementStream]);
 
   const isLiveConnected = Boolean(remoteStream) && rtcStatus === 'connected';
+  const hasAnyRemoteVideo = Boolean(remoteStream || remoteFallbackFrame);
   const myLabel = (city1 || 'YOU').trim() || 'YOU';
   const theirLabel = (city2 || 'THEM').trim() || 'THEM';
 
@@ -97,6 +96,13 @@ export function LiveVideoCall({
         dot: 'bg-emerald-500 animate-pulse',
         pill: 'border-emerald-600/25 bg-emerald-50 text-emerald-800',
         text: 'Live Video Connected',
+      };
+    }
+    if (remoteFallbackFrame) {
+      return {
+        dot: 'bg-emerald-500 animate-pulse',
+        pill: 'border-emerald-600/25 bg-emerald-50 text-emerald-800',
+        text: 'Live Video Connected (Relay)',
       };
     }
     if (partnerOnline) {
@@ -290,12 +296,21 @@ export function LiveVideoCall({
             }`}
           />
 
+          {/* Broadcast Live-Frame Relay Fallback when WebRTC P2P/TURN hasn't connected */}
+          {!remoteStream && remoteFallbackFrame && (
+            <img
+              src={remoteFallbackFrame}
+              alt={`${theirLabel} live relay`}
+              className="absolute inset-0 h-full w-full -scale-x-100 object-cover"
+            />
+          )}
+
           {/* Top Left Name Pill */}
           <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 sm:top-3 sm:left-3">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#181615] uppercase shadow-xs">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  remoteStream
+                  hasAnyRemoteVideo
                     ? 'bg-emerald-500 animate-pulse'
                     : partnerOnline
                       ? 'bg-amber-500 animate-pulse'
@@ -318,8 +333,8 @@ export function LiveVideoCall({
             </div>
           )}
 
-          {/* Friendly Waiting State when Remote Stream Not Yet Connected */}
-          {!remoteStream && (
+          {/* Friendly Waiting State when Neither WebRTC nor Frame Fallback is Active */}
+          {!hasAnyRemoteVideo && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-gradient-to-b from-[#25211f] to-[#191615] p-3 text-center text-white">
               <div className="animate-float-accent mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10">
                 {partnerOnline ? (
