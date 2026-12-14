@@ -24,7 +24,7 @@ export function JoinCodeModal({ isOpen, onClose, onJoinCode }) {
     }
 
     if (!extracted) {
-      setErrorMsg('Enter the session code or paste the invite link from your partner.');
+      setErrorMsg('Please type the room code or paste the invite link they sent you.');
       return;
     }
 
@@ -37,43 +37,43 @@ export function JoinCodeModal({ isOpen, onClose, onJoinCode }) {
       setErrorMsg('');
       onClose();
     } else {
-      setErrorMsg(result?.message || 'Could not find a session with that code.');
+      setErrorMsg(result?.message || 'We could not find a booth with that code.');
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#241b18]/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#181615]/50 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="animate-step-in w-full max-w-md rounded-3xl border border-[#8b2635]/15 bg-[#fffdf9] p-6 shadow-2xl sm:p-8"
+        className="animate-step-in w-full max-w-md rounded-3xl border border-[#181615]/12 bg-[#fffdf9] p-6 shadow-2xl sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
           <div>
-            <p className="font-mono-meta inline-flex items-center gap-1.5 text-[10px] tracking-[0.2em] text-[#8b2635] uppercase">
-              <Heart className="h-3 w-3 fill-current" />
-              Join Partner Booth
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5c5651]">
+              <Heart className="h-3.5 w-3.5 fill-rose-400 text-rose-500" />
+              Join Their Booth
             </p>
-            <h2 className="font-editorial mt-1 text-3xl font-medium text-[#241b18]">
-              Step inside together
+            <h2 className="mt-1 text-2xl font-black tracking-tight text-[#181615]">
+              Enter Room Code
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-1.5 text-[#8c7872] transition hover:bg-[#f6ece8] hover:text-[#241b18]"
+            className="rounded-full p-2 text-[#7c756f] transition hover:bg-[#f4f0ec] hover:text-[#181615]"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-2.5 text-xs leading-relaxed text-[#6e5f5a]">
-          Paste the invite link or type the 6-character code (like{' '}
-          <span className="font-mono-meta text-[#241b18]">OH-8K2M</span>) your partner shared with
-          you.
+        <p className="mt-2 text-sm leading-relaxed text-[#5c5651]">
+          Paste the invite link or type the short code (like{' '}
+          <span className="font-mono-meta font-semibold text-[#181615]">OH-8K2M</span>) your other
+          half shared with you.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5">
@@ -85,12 +85,12 @@ export function JoinCodeModal({ isOpen, onClose, onJoinCode }) {
               setCodeInput(e.target.value);
               if (errorMsg) setErrorMsg('');
             }}
-            placeholder="OH-XXXX or paste invite link"
-            className="font-mono-meta w-full rounded-2xl border border-[#8b2635]/25 bg-[#fdf8f6] px-4 py-3 text-center text-sm tracking-[0.18em] text-[#241b18] uppercase placeholder:tracking-normal placeholder:text-[#b8a8a3] placeholder:normal-case focus:border-[#8b2635] focus:bg-white focus:outline-none"
+            placeholder="OH-XXXX or paste link"
+            className="font-mono-meta w-full rounded-2xl border border-[#181615]/20 bg-[#f6f2ed] px-4 py-3.5 text-center text-sm tracking-[0.16em] text-[#181615] uppercase placeholder:tracking-normal placeholder:text-[#9a938d] placeholder:normal-case focus:border-[#181615] focus:bg-white focus:outline-none"
           />
 
           {errorMsg && (
-            <p className="mt-2.5 rounded-xl bg-[#8b2635]/8 px-3 py-2 text-xs text-[#731e2b]">
+            <p className="mt-2.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
               {errorMsg}
             </p>
           )}
@@ -99,17 +99,17 @@ export function JoinCodeModal({ isOpen, onClose, onJoinCode }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-[#241b18]/15 px-4 py-2.5 text-xs font-medium text-[#6e5f5a] transition hover:text-[#241b18]"
+              className="min-h-[44px] rounded-full border border-[#181615]/15 px-5 py-2 text-xs font-semibold text-[#5c5651] transition hover:text-[#181615] active:scale-95"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex items-center gap-2 rounded-full bg-[#8b2635] px-5 py-2.5 text-xs font-medium tracking-[0.1em] text-white uppercase transition hover:bg-[#731e2b] disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#181615] px-6 py-2 text-xs font-semibold text-white transition hover:bg-[#312d2b] active:scale-95 disabled:opacity-50"
             >
               {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {isLoading ? 'Entering...' : 'Enter Booth'}
+              {isLoading ? 'Joining...' : 'Join Booth'}
             </button>
           </div>
         </form>

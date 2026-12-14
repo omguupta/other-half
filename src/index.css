@@ -6,6 +6,7 @@
     color: #181615;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: contain;
   }
 }
 
@@ -48,10 +49,10 @@
   filter: grayscale(100%) contrast(1.52) brightness(0.95);
 }
 
-/* Shutter & Countdown Animations */
+/* GPU-Composited Animations (transform & opacity only — zero Safari/iOS flicker) */
 @keyframes shutterFlash {
   0% {
-    opacity: 0.92;
+    opacity: 0.88;
   }
   100% {
     opacity: 0;
@@ -59,93 +60,261 @@
 }
 
 .animate-shutter-flash {
-  animation: shutterFlash 320ms ease-out forwards;
+  animation: shutterFlash 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: opacity;
 }
 
 @keyframes countdownPop {
   0% {
     opacity: 0;
-    transform: scale(0.75);
+    transform: scale3d(0.58, 0.58, 1);
   }
-  30% {
+  45% {
     opacity: 1;
-    transform: scale(1.05);
+    transform: scale3d(1.12, 1.12, 1);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
   }
 }
 
 .animate-countdown {
   animation: countdownPop 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
-/* Progressive Screen & Card Transitions */
 @keyframes screenIn {
   0% {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
+    transform: translate3d(0, 16px, 0) scale3d(0.985, 0.985, 1);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
   }
 }
 
 .animate-screen-in {
-  animation: screenIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: screenIn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
 @keyframes stageIn {
   0% {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translate3d(0, 10px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-stage-in {
   animation: stageIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@keyframes stepIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale3d(0.97, 0.97, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+.animate-step-in {
+  animation: stepIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
 @keyframes cardUp {
   0% {
     opacity: 0;
-    transform: translateY(22px);
+    transform: translate3d(0, 22px, 0) scale3d(0.98, 0.98, 1);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
   }
 }
 
 .animate-card-up-1 {
   animation: cardUp 480ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .animate-card-up-2 {
-  animation: cardUp 480ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+  animation: cardUp 480ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .animate-card-up-3 {
-  animation: cardUp 480ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+  animation: cardUp 480ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@keyframes floatAccent {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) rotate(5deg);
+  }
+}
+
+.animate-float-accent {
+  animation: floatAccent 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+@keyframes badgePop {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.88, 0.88, 1);
+  }
+  60% {
+    opacity: 1;
+    transform: scale3d(1.04, 1.04, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
 @keyframes lyricCueIn {
   0% {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-lyric-in {
-  animation: lyricCueIn 260ms ease-out forwards;
+  animation: lyricCueIn 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+/* Booth Dispenser Printout Animations */
+@keyframes printStrip {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -48%, 0) scale3d(0.96, 0.96, 1);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+.animate-print-strip {
+  animation: printStrip 1050ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@keyframes printStripLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -48%, 0) rotate(-3deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-1.5deg);
+  }
+}
+
+.animate-print-strip-left {
+  animation: printStripLeft 1050ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@keyframes printStripRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -54%, 0) rotate(3deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(1.5deg);
+  }
+}
+
+.animate-print-strip-right {
+  animation: printStripRight 1150ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@keyframes slotGlow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+.animate-slot-glow {
+  animation: slotGlow 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: opacity;
+}
+
+/* Hide scrollbars nicely on horizontal pill tabs */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

@@ -28,7 +28,6 @@ export function DispenserStage({
   stripTitle,
   showTitle = true,
   dateLabel,
-  onRetakeAll,
 }) {
   const [printCycle, setPrintCycle] = useState(0);
   const [holeRect, setHoleRect] = useState(null);
@@ -114,7 +113,7 @@ export function DispenserStage({
             >
               <span>0{idx + 1}</span>
               <span className="mt-0.5 text-[6px]">
-                {visualSide === 'left' ? city1 || 'You' : city2 || 'Partner'}
+                {visualSide === 'left' ? city1 || 'You' : city2 || 'Them'}
               </span>
             </div>
           )}
@@ -215,7 +214,7 @@ export function DispenserStage({
   const renderSeparateStrip = (dataRole, visualSide) => {
     const cityLabel = visualSide === 'left' ? city1 || 'YOU' : city2 || 'THEM';
     return (
-      <div className="w-[152px] shrink-0 rounded-sm border border-[#e3ddd7] bg-white p-2.5 shadow-xl sm:w-[166px]">
+      <div className="w-[148px] shrink-0 rounded-sm border border-[#e3ddd7] bg-white p-2.5 shadow-xl sm:w-[164px]">
         <div className="font-mono-meta mb-1.5 flex items-center justify-between text-[7px] tracking-[0.2em] text-[#8b847e] uppercase">
           <span className="truncate">{cityLabel}</span>
           <span>{visualSide === 'left' ? '01' : '02'}</span>
@@ -239,30 +238,29 @@ export function DispenserStage({
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative w-full max-w-[420px] pt-2">
-        <div className="dispenser-housing relative z-20 mx-auto w-full rounded-xl border border-[#c8c3be] bg-gradient-to-b from-[#f3f1ef] via-[#e2dfdc] to-[#cbc6c1] px-5 py-3.5 shadow-md">
+      <div className="relative w-full max-w-[400px] pt-1">
+        <div className="dispenser-housing relative z-20 mx-auto w-full rounded-2xl border border-[#c8c3be] bg-gradient-to-b from-[#f3f1ef] via-[#e2dfdc] to-[#cbc6c1] px-5 py-3.5 shadow-md">
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-mono-meta text-[8px] font-medium tracking-[0.22em] text-[#6d6762] uppercase">
-              OTHER HALF · BOOTH DISPENSER
+            <span className="font-mono-meta text-[8px] font-medium tracking-[0.2em] text-[#6d6762] uppercase">
+              OTHER HALF · PHOTO BOOTH
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              <span className="font-mono-meta text-[7px] tracking-widest text-[#6d6762] uppercase">
+              <span className="font-mono-meta text-[7px] font-medium tracking-widest text-[#4a4541] uppercase">
                 PRINTED
               </span>
             </span>
           </div>
 
           <div className="relative h-3.5 w-full rounded-full border border-[#8e8883] bg-[#161413] shadow-inner">
-            <div className="animate-slot-glow absolute inset-x-4 top-0.5 h-1 rounded-full bg-amber-200/35 blur-[1px]" />
+            <div className="animate-slot-glow absolute inset-x-4 top-0.5 h-1 rounded-full bg-amber-200/40" />
           </div>
         </div>
 
-        <div className="relative mx-auto -mt-2 w-[92%] overflow-hidden rounded-b-2xl border-x border-b border-[#d5cfc9] bg-gradient-to-b from-[#dcd7d2] via-[#eae6e1] to-[#f4f1ed] px-4 pt-5 pb-8 shadow-inner">
-          {/* Realistic slot mouth shadow */}
+        <div className="relative mx-auto -mt-2 w-[92%] overflow-hidden rounded-b-2xl border-x border-b border-[#d5cfc9] bg-gradient-to-b from-[#dcd7d2] via-[#eae6e1] to-[#f4f1ed] px-4 pt-5 pb-7 shadow-inner">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-black/22 via-black/8 to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-black/20 via-black/8 to-transparent"
           />
 
           {isTwin ? (
@@ -276,7 +274,7 @@ export function DispenserStage({
             </div>
           ) : (
             <div key={printCycle} className="flex justify-center pt-1">
-              <div className="animate-print-strip flex w-full justify-center origin-top">
+              <div className="animate-print-strip flex w-full origin-top justify-center">
                 {renderUnifiedCoupleStrip()}
               </div>
             </div>
@@ -286,24 +284,14 @@ export function DispenserStage({
         <div className="relative z-20 mx-auto -mt-3 h-4 w-[96%] rounded-full border border-[#c8c3be] bg-gradient-to-b from-[#ebe8e5] to-[#cbc6c1] shadow-sm" />
       </div>
 
-      <div className="mt-4 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setPrintCycle((c) => c + 1)}
-          className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white px-3.5 py-1.5 text-[9px] tracking-[0.14em] text-[#4a4541] uppercase transition hover:border-[#181615] hover:text-[#181615]"
-        >
-          <RotateCcw className="h-3 w-3" />
-          Replay Print
-        </button>
-
-        <button
-          type="button"
-          onClick={onRetakeAll}
-          className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white px-3.5 py-1.5 text-[9px] tracking-[0.14em] text-[#4a4541] uppercase transition hover:border-[#181615] hover:text-[#181615]"
-        >
-          Back to Camera
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setPrintCycle((c) => c + 1)}
+        className="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-[#181615]/15 bg-white px-4 py-1.5 text-xs font-medium text-[#4a4541] shadow-2xs transition hover:border-[#181615] hover:text-[#181615] active:scale-95"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+        Replay Print Animation
+      </button>
     </div>
   );
 }

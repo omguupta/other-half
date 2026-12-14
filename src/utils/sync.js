@@ -36,7 +36,7 @@ function mapRowToSession(row) {
     rightPhotos: Array.isArray(row.right_photos) ? row.right_photos : [null, null, null, null],
     leftFilters: Array.isArray(row.left_filters) ? row.left_filters : ['bw', 'bw', 'bw', 'bw'],
     rightFilters: Array.isArray(row.right_filters) ? row.right_filters : ['bw', 'bw', 'bw', 'bw'],
-    globalFilter: row.global_filter ?? 'bw',
+    globalFilter: row.global_filter ?? row.filter_mode ?? 'bw',
     poseCount: row.pose_count ?? 4,
     layoutId: row.layout_id ?? 'strip4x2',
     frameRatio: row.frame_ratio ?? '4:5',
@@ -177,5 +177,49 @@ export function subscribeToSession(code, onRemoteUpdate) {
 
   return () => {
     supabase.removeChannel(channel);
+  };
+}
+
+export function createCoCaptureBackupChannel(code, onCoCapture) {
+  const clean = normalizeCode(code);
+  if (!clean) {
+    return {
+      sendBackupCoCapture: async () => false,
+      destroy: () => {},
+    };
+  }
+
+  let destroyed = false;
+  const channel = supabase
+    .channel(`co-capture-backup:${clean}`, {
+      config: {
+        broadcast: { self: false },
+      },
+    })
+    .on('broadcast', { event: 'co-capture' }, ({ payload }) => {
+      if (!destroyed && payload) {
+        onCoCapture?.(payload);
+      }
+    })
+    .subscribe();
+
+  return {
+    sendBackupCoCapture: async (payload) => {
+      if (destroyed) return false;
+      try {
+        await channel.send({
+          type: 'broadcast',
+          event: 'co-capture',
+          payload,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    destroy: () => {
+      destroyed = true;
+      supabase.removeChannel(channel);
+    },
   };
 }

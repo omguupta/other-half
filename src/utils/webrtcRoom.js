@@ -2,7 +2,7 @@ import { supabase } from '../lib/supabase';
 import { normalizeCode } from './sync';
 
 const RTC_CONFIG = {
-  iceCandidatePoolSize: 1,
+  iceCandidatePoolSize: 2,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
@@ -32,11 +32,23 @@ export function createLivePartnerRoom(
 
   const partnerRole = role === 'left' ? 'right' : 'left';
   let pc = null;
+  let dataChannel = null;
   let pendingCandidates = [];
   let partnerOnline = false;
   let destroyed = false;
   let negotiating = false;
   let attemptedInitialOffer = false;
+  let lastOfferAt = 0;
+  let lastRemoteStreamId = null;
+  let retryTimer = null;
+
+  const emitRemoteStream = (stream) => {
+    if (destroyed) return;
+    const nextId = stream?.id || null;
+    if (nextId === lastRemoteStreamId) return;
+    lastRemoteStreamId = nextId;
+    onRemoteStreamChange?.(stream || null);
+  };
 
   const setPartnerOnline = (online) => {
     if (destroyed) return;
@@ -50,10 +62,44 @@ export function createLivePartnerRoom(
     if (!destroyed) onRtcStatusChange?.(status);
   };
 
+  const clearRetryTimer = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const wireDataChannel = (dc) => {
+    if (!dc) return;
+    dataChannel = dc;
+    dc.onmessage = (event) => {
+      if (destroyed) return;
+      try {
+        const parsed = JSON.parse(event.data);
+        if (parsed?.kind === 'co-capture' && parsed.payload) {
+          onCoCaptureTrigger?.(parsed.payload);
+        }
+      } catch {
+        // Ignore malformed messages
+      }
+    };
+  };
+
   const cleanupPeer = () => {
+    clearRetryTimer();
+    if (dataChannel) {
+      try {
+        dataChannel.onmessage = null;
+        dataChannel.close();
+      } catch {
+        // Ignore close errors
+      }
+      dataChannel = null;
+    }
     if (pc) {
       try {
         pc.ontrack = null;
+        pc.ondatachannel = null;
         pc.onicecandidate = null;
         pc.onconnectionstatechange = null;
         pc.oniceconnectionstatechange = null;
@@ -64,7 +110,7 @@ export function createLivePartnerRoom(
       pc = null;
     }
     pendingCandidates = [];
-    if (!destroyed) onRemoteStreamChange?.(null);
+    emitRemoteStream(null);
   };
 
   const channel = supabase.channel(`live-webrtc:${clean}`, {
@@ -92,6 +138,16 @@ export function createLivePartnerRoom(
     const peer = new RTCPeerConnection(RTC_CONFIG);
     pc = peer;
 
+    if (role === 'left') {
+      const dc = peer.createDataChannel('co-capture', { ordered: true });
+      wireDataChannel(dc);
+    } else {
+      peer.ondatachannel = (event) => {
+        if (destroyed || pc !== peer) return;
+        wireDataChannel(event.channel);
+      };
+    }
+
     const localStream = getLocalStream?.();
     const videoTracks = localStream ? localStream.getVideoTracks() : [];
 
@@ -109,8 +165,9 @@ export function createLivePartnerRoom(
         event.streams && event.streams[0]
           ? event.streams[0]
           : new MediaStream([event.track]);
-      onRemoteStreamChange?.(stream);
+      emitRemoteStream(stream);
       setStatus('connected');
+      clearRetryTimer();
     };
 
     peer.onicecandidate = (event) => {
@@ -126,6 +183,7 @@ export function createLivePartnerRoom(
 
       if (state === 'connected' || iceState === 'connected' || iceState === 'completed') {
         setStatus('connected');
+        clearRetryTimer();
       } else if (state === 'connecting' || iceState === 'checking') {
         setStatus('connecting');
       } else if (state === 'failed' || iceState === 'failed') {
@@ -152,10 +210,26 @@ export function createLivePartnerRoom(
     }
   };
 
+  const scheduleOfferRetry = () => {
+    clearRetryTimer();
+    retryTimer = setTimeout(() => {
+      if (destroyed || !partnerOnline || role !== 'left') return;
+      const connected =
+        pc &&
+        (pc.connectionState === 'connected' ||
+          pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed');
+      if (!connected && !negotiating) {
+        initiateOffer();
+      }
+    }, 3500);
+  };
+
   const initiateOffer = async () => {
     if (destroyed || role !== 'left' || !partnerOnline || negotiating) return;
     negotiating = true;
     attemptedInitialOffer = true;
+    lastOfferAt = Date.now();
     setStatus('connecting');
 
     try {
@@ -163,6 +237,7 @@ export function createLivePartnerRoom(
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       await sendSignal({ type: 'offer', sdp: peer.localDescription });
+      scheduleOfferRetry();
     } catch {
       setStatus('unavailable');
     } finally {
@@ -194,7 +269,12 @@ export function createLivePartnerRoom(
 
       if (payload.type === 'hello') {
         if (role === 'left') {
-          if (!attemptedInitialOffer) {
+          const connected =
+            pc &&
+            (pc.connectionState === 'connected' ||
+              pc.iceConnectionState === 'connected' ||
+              pc.iceConnectionState === 'completed');
+          if (!connected && !negotiating && Date.now() - lastOfferAt > 900) {
             initiateOffer();
           }
         } else {
@@ -266,8 +346,27 @@ export function createLivePartnerRoom(
     });
 
   return {
-    notifyLocalStreamChanged: () => {
+    notifyLocalStreamChanged: async () => {
       if (destroyed || !partnerOnline) return;
+      const localStream = getLocalStream?.();
+      const newTrack = localStream?.getVideoTracks?.()?.[0] || null;
+      const sender = pc?.getSenders?.().find((s) => s.track?.kind === 'video' || !s.track);
+      const isConnected =
+        pc &&
+        (pc.connectionState === 'connected' ||
+          pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed');
+
+      // Prefer seamless track replacement without tearing down the active call
+      if (isConnected && sender && newTrack && sender.track) {
+        try {
+          await sender.replaceTrack(newTrack);
+          return;
+        } catch {
+          // Fall back to renegotiation below
+        }
+      }
+
       if (role === 'left') {
         initiateOffer();
       } else {
@@ -276,16 +375,29 @@ export function createLivePartnerRoom(
     },
     sendCoCapture: async (payload) => {
       if (destroyed) return false;
+      let sentAny = false;
+
+      if (dataChannel && dataChannel.readyState === 'open') {
+        try {
+          dataChannel.send(JSON.stringify({ kind: 'co-capture', payload }));
+          sentAny = true;
+        } catch {
+          // Fall through to Supabase broadcast
+        }
+      }
+
       try {
         await channel.send({
           type: 'broadcast',
           event: 'co-capture',
           payload,
         });
-        return true;
+        sentAny = true;
       } catch {
-        return false;
+        // Ignore transient broadcast error
       }
+
+      return sentAny;
     },
     reconnect: () => {
       if (destroyed) return;
