@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  Clapperboard,
   Copy,
   Download,
   Heart,
@@ -24,6 +25,7 @@ import { DispenserStage } from './components/DispenserStage';
 import { EditorialDetails, SONG_PRESETS } from './components/EditorialDetails';
 import { JoinCodeModal } from './components/JoinCodeModal';
 import {
+  FRAME_RATIOS,
   captureVideoFrame,
   createDefaultCaptions,
   exportStripPng,
@@ -75,9 +77,16 @@ export default function App() {
   const [leftCaptions, setLeftCaptions] = useState(() => createDefaultCaptions());
   const [rightCaptions, setRightCaptions] = useState(() => createDefaultCaptions());
   const [selectedCaptionTarget, setSelectedCaptionTarget] = useState({ role: 'left', index: 0 });
+  const [selectedFilterTarget, setSelectedFilterTarget] = useState({
+    role: 'left',
+    index: 0,
+    fromStripTap: false,
+  });
   const [tabSwitchSignal, setTabSwitchSignal] = useState(0);
+  const [openTabSignal, setOpenTabSignal] = useState({ tab: 'filters', seq: 0 });
   const [couplePairs, setCouplePairs] = useState(() => buildDefaultCouplePairs(4));
   const [pairsCustomized, setPairsCustomized] = useState(false);
+  const [reelRatio, setReelRatio] = useState('4:5');
   const [directionMode, setDirectionMode] = useState('random');
   const [customPattern, setCustomPattern] = useState('UDRL');
   const [globalFilter, setGlobalFilter] = useState('bw');
@@ -810,6 +819,14 @@ export default function App() {
     setRightFilters(all4);
   };
 
+  const handleChangeSlotFilter = (role, index, nextFilter) => {
+    if (role === 'left') {
+      setLeftFilters((prev) => prev.map((f, i) => (i === index ? nextFilter : f)));
+    } else {
+      setRightFilters((prev) => prev.map((f, i) => (i === index ? nextFilter : f)));
+    }
+  };
+
   const handleChangePoseCount = (nextCount) => {
     const clamped = Math.max(1, Math.min(4, Number(nextCount) || 4));
     setPoseCount(clamped);
@@ -925,8 +942,11 @@ export default function App() {
     setLeftCaptions(createDefaultCaptions());
     setRightCaptions(createDefaultCaptions());
     setSelectedCaptionTarget({ role: 'left', index: 0 });
+    setSelectedFilterTarget({ role: 'left', index: 0, fromStripTap: false });
+    setOpenTabSignal({ tab: 'filters', seq: 0 });
     setCouplePairs(buildDefaultCouplePairs(4));
     setPairsCustomized(false);
+    setReelRatio('4:5');
     setDirectionMode('random');
     setCustomPattern('UDRL');
     setRemoteFallbackFrame(null);
@@ -1300,6 +1320,7 @@ export default function App() {
                 streamRef={streamRef}
                 remoteStream={remoteStream}
                 remoteFallbackFrame={remoteFallbackFrame}
+                frameRatio={frameRatio}
                 cameraStatus={cameraStatus}
                 cameraError={cameraError}
                 mirrorCamera={mirrorCamera}
@@ -1401,51 +1422,82 @@ export default function App() {
                 {/* Desktop Primary Action Button */}
                 <div className="mt-4 hidden md:block">{renderPrimaryScreen2Action(false)}</div>
 
-                {/* Tiny Collapsible Pill for Pose Count (1-4) & Names */}
-                {!isAutoRunning && (
-                  <div className="mt-3 border-t border-[#181615]/8 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickSetup((v) => !v)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#f6f2ed] px-3 py-1.5 text-[11px] font-semibold text-[#4a4541] transition hover:bg-[#ebe5dd] hover:text-[#181615] active:scale-95"
-                    >
-                      <SlidersHorizontal className="h-3 w-3" />
-                      <span>
-                        {poseCount} {poseCount === 1 ? 'Pose' : 'Poses'} · {city1 || 'YOU'} &amp;{' '}
-                        {city2 || 'THEM'}
-                      </span>
-                      <ChevronDown
-                        className={`h-3 w-3 transition-transform duration-200 ${
-                          showQuickSetup ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {showQuickSetup && (
-                      <div className="animate-stage-in mt-3 space-y-3 rounded-xl border border-[#181615]/10 bg-[#faf8f6] p-3.5">
-                        <div>
-                          <p className="text-[11px] font-semibold text-[#4a4541]">
-                            How many poses? (1–4)
-                          </p>
-                          <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-                            {[1, 2, 3, 4].map((num) => (
-                              <button
-                                key={num}
-                                type="button"
-                                onClick={() => handleChangePoseCount(num)}
-                                className={`min-h-[36px] rounded-lg text-xs font-bold transition active:scale-95 ${
-                                  poseCount === num
-                                    ? 'bg-[#181615] text-white'
-                                    : 'bg-white text-[#4a4541] ring-1 ring-[#181615]/10 hover:bg-[#efeae4]'
-                                }`}
-                              >
-                                {num}
-                              </button>
-                            ))}
-                          </div>
+                {/* Compact Pre-Capture Frame Setup Bar (Waiting, SoloPrep, Ready) */}
+                {(boothStage === 'waiting' ||
+                  boothStage === 'soloPrep' ||
+                  boothStage === 'ready') && (
+                  <div className="mt-3.5 space-y-2.5 border-t border-[#181615]/8 pt-3.5">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-[#181615]">
+                            How Many Poses?
+                          </span>
+                          <span className="text-[10px] text-[#6c6560]">
+                            {poseCount * 2} photos total
+                          </span>
                         </div>
+                        <div className="mt-1 grid grid-cols-4 gap-1">
+                          {[1, 2, 3, 4].map((num) => (
+                            <button
+                              key={num}
+                              type="button"
+                              onClick={() => handleChangePoseCount(num)}
+                              className={`min-h-[34px] cursor-pointer rounded-lg text-xs font-bold transition active:scale-95 ${
+                                poseCount === num
+                                  ? 'bg-[#181615] text-white'
+                                  : 'bg-[#f6f2ed] text-[#4a4541] hover:bg-[#eae4de]'
+                              }`}
+                            >
+                              {num}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
-                        <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <span className="block text-[11px] font-bold text-[#181615]">
+                          Photo Shape (Ratio)
+                        </span>
+                        <div className="mt-1 grid grid-cols-5 gap-1">
+                          {FRAME_RATIOS.map((r) => (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => setFrameRatio(r.id)}
+                              className={`min-h-[34px] cursor-pointer rounded-lg text-[10px] font-bold transition active:scale-95 ${
+                                frameRatio === r.id
+                                  ? 'bg-[#181615] text-white'
+                                  : 'bg-[#f6f2ed] text-[#4a4541] hover:bg-[#eae4de]'
+                              }`}
+                            >
+                              {r.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Tiny Collapsible Pill for Names */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowQuickSetup((v) => !v)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f6f2ed] px-3 py-1 text-[11px] font-semibold text-[#4a4541] transition hover:bg-[#ebe5dd] hover:text-[#181615] active:scale-95"
+                      >
+                        <SlidersHorizontal className="h-3 w-3" />
+                        <span>
+                          Names: {city1 || 'YOU'} &amp; {city2 || 'THEM'}
+                        </span>
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform duration-200 ${
+                            showQuickSetup ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {showQuickSetup && (
+                        <div className="animate-stage-in mt-2.5 grid grid-cols-2 gap-2.5 rounded-xl border border-[#181615]/10 bg-[#faf8f6] p-3">
                           <label className="block">
                             <span className="text-[11px] font-semibold text-[#4a4541]">
                               Your Name
@@ -1479,8 +1531,8 @@ export default function App() {
                             />
                           </label>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1593,16 +1645,49 @@ export default function App() {
                   type="button"
                   disabled={isExporting}
                   onClick={handleDownloadPng}
-                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#181615] px-6 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#312d2b] hover:shadow-lg active:scale-95 disabled:opacity-50"
+                  className="inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-[#181615] bg-white px-6 text-sm font-bold text-[#181615] shadow-xs transition hover:-translate-y-0.5 hover:bg-[#faf8f6] hover:shadow-md active:scale-95 disabled:opacity-50"
                 >
                   <Download className="h-4 w-4" />
                   {isExporting ? 'Saving PNG...' : 'Download Strip (PNG)'}
                 </button>
 
+                {/* Highlight Centerpiece Card: Create Video Reel */}
                 <button
                   type="button"
-                  onClick={() => setBoothStage('customize')}
-                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#181615] bg-white px-6 text-sm font-bold text-[#181615] transition hover:-translate-y-0.5 hover:bg-[#faf8f6] hover:shadow-md active:scale-95"
+                  onClick={() => {
+                    setOpenTabSignal({ tab: 'reel', seq: Date.now() });
+                    setBoothStage('customize');
+                  }}
+                  className="btn-sheen group flex min-h-[58px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#181615] px-5 py-3.5 text-left text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#2a2624] hover:shadow-xl active:scale-[0.98]"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-300/20 text-amber-200">
+                      <Clapperboard className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-black tracking-tight">
+                          Create Video Reel ✨
+                        </span>
+                        <span className="rounded-full bg-amber-200/20 px-2 py-0.5 text-[9px] font-bold tracking-wider text-amber-200 uppercase">
+                          ANIMATED REEL
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-white/75">
+                        Turn your couple pairs into an animated slide video
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-amber-200 transition-transform group-hover:translate-x-1" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenTabSignal({ tab: 'filters', seq: Date.now() });
+                    setBoothStage('customize');
+                  }}
+                  className="inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#181615]/15 bg-white px-6 text-sm font-bold text-[#3c3734] transition hover:-translate-y-0.5 hover:border-[#181615] hover:text-[#181615] active:scale-95"
                 >
                   <Palette className="h-4 w-4" />
                   Customize Style →
@@ -1611,7 +1696,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleRetakeFromReveal}
-                  className="mt-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 self-center rounded-full px-4 text-xs font-semibold text-[#5c5651] transition hover:bg-white hover:text-[#181615] active:scale-95 md:self-start"
+                  className="mt-1 inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 self-center rounded-full px-4 text-xs font-semibold text-[#5c5651] transition hover:bg-white hover:text-[#181615] active:scale-95 md:self-start"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Retake Photos
@@ -1663,8 +1748,14 @@ export default function App() {
                 leftCaptions={leftCaptions}
                 rightCaptions={rightCaptions}
                 selectedCaptionTarget={selectedCaptionTarget}
+                selectedFilterTarget={selectedFilterTarget}
+                onSelectPhotoSlot={(target) => {
+                  setSelectedCaptionTarget(target);
+                  setSelectedFilterTarget({ ...target, fromStripTap: true });
+                }}
                 onSelectCaptionTarget={(target) => {
                   setSelectedCaptionTarget(target);
+                  setSelectedFilterTarget({ ...target, fromStripTap: false });
                   setTabSwitchSignal((s) => s + 1);
                 }}
                 globalFilter={globalFilter}
@@ -1728,6 +1819,7 @@ export default function App() {
                 onChangeRightNote={(val) => setRightNote(val)}
                 globalFilter={globalFilter}
                 onApplyGlobalFilter={handleChangeGlobalFilter}
+                onChangeSlotFilter={handleChangeSlotFilter}
                 city1={city1}
                 onChangeCity1={(val) => {
                   markDirty();
@@ -1757,6 +1849,10 @@ export default function App() {
                 onChangeSlotCaption={handleChangeSlotCaption}
                 selectedCaptionTarget={selectedCaptionTarget}
                 onSelectCaptionTarget={setSelectedCaptionTarget}
+                selectedFilterTarget={selectedFilterTarget}
+                onSelectFilterTarget={(target) =>
+                  setSelectedFilterTarget({ ...target, fromStripTap: false })
+                }
                 couplePairs={couplePairs}
                 onChangeCouplePairs={(nextPairs) => {
                   setPairsCustomized(true);
@@ -1767,6 +1863,8 @@ export default function App() {
                   setCouplePairs(buildDefaultCouplePairs(poseCount));
                   showToast('Couple pairs reset to default match!');
                 }}
+                reelRatio={reelRatio}
+                onChangeReelRatio={setReelRatio}
                 directionMode={directionMode}
                 onChangeDirectionMode={setDirectionMode}
                 customPattern={customPattern}
@@ -1774,6 +1872,7 @@ export default function App() {
                 dateLabel={dateLabel}
                 onNotify={showToast}
                 tabSwitchSignal={tabSwitchSignal}
+                openTabSignal={openTabSignal}
               />
 
               {/* Desktop Download & Copy Share Link */}

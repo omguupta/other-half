@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Clapperboard,
   Columns2,
   Delete,
   Download,
@@ -18,15 +19,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  REEL_HEIGHT,
-  REEL_WIDTH,
+  REEL_ASPECT_RATIOS,
   buildDefaultCouplePairs,
   computeReelTimeline,
   generateAndDownloadReel,
   prepareReelAssets,
   renderReelFrameAtTime,
+  resolveReelDimensions,
   resolveTransitionDirections,
 } from '../utils/reelGenerator';
+import { getFilterCssClass } from '../utils/imageProcessing';
 
 const DIR_BUTTONS = [
   { id: 'U', label: 'Up', icon: ArrowUp },
@@ -37,6 +39,9 @@ const DIR_BUTTONS = [
 
 export function ReelStudio({
   poseCount = 4,
+  frameRatio = '4:5',
+  reelRatio = '4:5',
+  onChangeReelRatio,
   leftPhotos = [],
   rightPhotos = [],
   leftFilters = [],
@@ -76,6 +81,11 @@ export function ReelStudio({
   const pairs = couplePairs.length > 0 ? couplePairs : buildDefaultCouplePairs(poseCount);
   const timeline = useMemo(() => computeReelTimeline(pairs), [pairs]);
 
+  const dims = useMemo(
+    () => resolveReelDimensions(reelRatio, frameRatio, pairs),
+    [reelRatio, frameRatio, pairs]
+  );
+
   const resolvedDirections = useMemo(
     () => resolveTransitionDirections(pairs.length, directionMode, customPattern),
     [pairs.length, directionMode, customPattern]
@@ -90,6 +100,7 @@ export function ReelStudio({
           index: i,
           label: `${(city1 || 'YOU').slice(0, 6)} ${i + 1}`,
           src: leftPhotos[i],
+          filterId: leftFilters?.[i] || globalFilter || 'bw',
         });
       }
     }
@@ -100,13 +111,13 @@ export function ReelStudio({
           index: i,
           label: `${(city2 || 'THEM').slice(0, 6)} ${i + 1}`,
           src: rightPhotos[i],
+          filterId: rightFilters?.[i] || globalFilter || 'bw',
         });
       }
     }
     return items;
-  }, [leftPhotos, rightPhotos, poseCount, city1, city2]);
+  }, [leftPhotos, rightPhotos, leftFilters, rightFilters, globalFilter, poseCount, city1, city2]);
 
-  // Prepare offscreen filtered images whenever photos, filters, frame, or pairs change
   useEffect(() => {
     let active = true;
     prepareReelAssets({
@@ -128,14 +139,20 @@ export function ReelStudio({
           timeline,
           directions: resolvedDirections,
           assets,
+          leftFilters,
+          rightFilters,
+          globalFilter,
           leftCaptions,
           rightCaptions,
+          frameRatio,
           city1,
           city2,
           stripTitle,
           showTitle,
           dateLabel,
           layoutId,
+          width: dims.width,
+          height: dims.height,
         });
         setActivePreviewPairIdx(info.activePairIndex);
       }
@@ -153,6 +170,7 @@ export function ReelStudio({
     pairs,
     leftCaptions,
     rightCaptions,
+    frameRatio,
     city1,
     city2,
     stripTitle,
@@ -162,9 +180,10 @@ export function ReelStudio({
     timeline,
     resolvedDirections,
     playTimeSec,
+    dims.width,
+    dims.height,
   ]);
 
-  // Real-time preview animation loop
   useEffect(() => {
     if (!isPlaying) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -180,7 +199,7 @@ export function ReelStudio({
       currentT += dt;
 
       if (currentT >= timeline.totalDuration) {
-        currentT = 0; // Loop smoothly during preview
+        currentT = 0;
       }
 
       setPlayTimeSec(currentT);
@@ -192,14 +211,20 @@ export function ReelStudio({
           timeline,
           directions: resolvedDirections,
           assets: assetsRef.current,
+          leftFilters,
+          rightFilters,
+          globalFilter,
           leftCaptions,
           rightCaptions,
+          frameRatio,
           city1,
           city2,
           stripTitle,
           showTitle,
           dateLabel,
           layoutId,
+          width: dims.width,
+          height: dims.height,
         });
         setActivePreviewPairIdx(info.activePairIndex);
       }
@@ -215,14 +240,20 @@ export function ReelStudio({
     isPlaying,
     timeline,
     resolvedDirections,
+    leftFilters,
+    rightFilters,
+    globalFilter,
     leftCaptions,
     rightCaptions,
+    frameRatio,
     city1,
     city2,
     stripTitle,
     showTitle,
     dateLabel,
     layoutId,
+    dims.width,
+    dims.height,
   ]);
 
   const updatePair = (idx, patch) => {
@@ -263,6 +294,8 @@ export function ReelStudio({
     try {
       const result = await generateAndDownloadReel({
         couplePairs: pairs,
+        reelRatio,
+        frameRatio,
         directionMode,
         customPattern,
         leftPhotos,
@@ -281,7 +314,7 @@ export function ReelStudio({
         layoutId,
         onProgress: (p) => setExportProgress(p),
       });
-      onNotify?.(`Video downloaded (${result.filename})!`);
+      onNotify?.(`Video reel downloaded (${result.filename})!`);
     } catch (err) {
       onNotify?.(err?.message || 'Could not generate video in this browser.');
     } finally {
@@ -300,19 +333,28 @@ export function ReelStudio({
   const activePair = pairs[Math.min(editingPairIdx, pairs.length - 1)] || pairs[0];
   const safePairIdx = Math.min(editingPairIdx, pairs.length - 1);
 
+  const previewMaxWidth =
+    dims.id === '9:16'
+      ? '210px'
+      : dims.id === '16:9'
+        ? '380px'
+        : dims.id === '1:1'
+          ? '280px'
+          : '250px';
+
   return (
     <div className="space-y-4">
-      {/* 1. Interactive Reel Video Preview & Export Card */}
-      <div className="rounded-2xl border border-[#181615]/10 bg-white p-4 shadow-xs">
+      {/* 1. Interactive Reel Video Preview, Aspect Ratio & Export Hero Card */}
+      <div className="rounded-2xl border-2 border-[#181615]/15 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-1.5 text-sm font-bold text-[#181615]">
-              <Film className="h-4 w-4" />
-              Animated Slide Reel
+            <h3 className="flex items-center gap-1.5 text-base font-black text-[#181615]">
+              <Clapperboard className="h-4 w-4" />
+              Video Reel Studio
             </h3>
-            <p className="text-[11px] text-[#6c6560]">
+            <p className="text-xs text-[#6c6560]">
               {pairs.length} {pairs.length === 1 ? 'pair' : 'pairs'} ·{' '}
-              {timeline.totalDuration.toFixed(1)}s total · 1080×1350
+              {timeline.totalDuration.toFixed(1)}s · {dims.width}×{dims.height} ({dims.label})
             </p>
           </div>
 
@@ -320,9 +362,13 @@ export function ReelStudio({
             <button
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
-              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#181615] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#312d2b] active:scale-95"
+              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[#181615] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#312d2b] active:scale-95"
             >
-              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+              {isPlaying ? (
+                <Pause className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-current" />
+              )}
               {isPlaying ? 'Pause' : 'Preview Reel'}
             </button>
             <button
@@ -339,12 +385,52 @@ export function ReelStudio({
           </div>
         </div>
 
-        <div className="mx-auto max-w-[260px] overflow-hidden rounded-2xl border border-[#181615]/12 bg-[#efeae4] shadow-md">
+        {/* Video Aspect Ratio Selector */}
+        <div className="mb-4 rounded-xl border border-[#181615]/10 bg-[#faf8f6] p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-bold text-[#181615]">Video Aspect Ratio</span>
+            <span className="font-mono-meta text-[10px] text-[#6c6560]">
+              {dims.width}×{dims.height}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            {REEL_ASPECT_RATIOS.map((ratioOpt) => {
+              const active = reelRatio === ratioOpt.id;
+              return (
+                <button
+                  key={ratioOpt.id}
+                  type="button"
+                  onClick={() => onChangeReelRatio?.(ratioOpt.id)}
+                  className={`flex min-h-[42px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-1 transition active:scale-95 ${
+                    active
+                      ? 'border-[#181615] bg-[#181615] text-white shadow-xs'
+                      : 'border-[#181615]/10 bg-white text-[#3c3734] hover:border-[#181615]/40'
+                  }`}
+                >
+                  <span className="text-xs font-bold leading-tight">{ratioOpt.label}</span>
+                  <span
+                    className={`text-[9px] leading-tight ${
+                      active ? 'text-white/75' : 'text-[#7c756f]'
+                    }`}
+                  >
+                    {ratioOpt.desc}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Live Aspect-Ratio-Matched Canvas Preview */}
+        <div
+          style={{ maxWidth: previewMaxWidth, aspectRatio: `${dims.width} / ${dims.height}` }}
+          className="mx-auto w-full overflow-hidden rounded-2xl border border-[#181615]/15 bg-[#efeae4] shadow-md transition-all duration-300"
+        >
           <canvas
             ref={previewCanvasRef}
-            width={REEL_WIDTH}
-            height={REEL_HEIGHT}
-            className="block aspect-[4/5] h-auto w-full"
+            width={dims.width}
+            height={dims.height}
+            className="block h-full w-full"
           />
         </div>
 
@@ -373,22 +459,43 @@ export function ReelStudio({
           </div>
         </div>
 
-        {/* Export Button + Progress Bar */}
+        {/* Highlighted Main Generate & Download Video Reel Button */}
         <div className="mt-4">
           <button
             type="button"
             disabled={isExportingVideo}
             onClick={handleExportVideo}
-            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#181615] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#312d2b] active:scale-95 disabled:opacity-60"
+            className="btn-sheen flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#181615] px-5 py-3 text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#2a2624] hover:shadow-xl active:scale-[0.98] disabled:opacity-60"
           >
-            <Download className="h-4 w-4" />
-            {isExportingVideo
-              ? `Rendering Reel... ${Math.round(exportProgress * 100)}%`
-              : 'Generate & Download Video'}
+            <span className="flex items-center gap-2.5 text-left">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-300/20 text-amber-200">
+                {isExportingVideo ? (
+                  <Film className="h-4 w-4 animate-pulse" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+              </span>
+              <span>
+                <span className="block text-sm font-black tracking-tight">
+                  {isExportingVideo
+                    ? `Rendering Video Reel... ${Math.round(exportProgress * 100)}%`
+                    : 'Generate & Download Video Reel'}
+                </span>
+                <span className="block text-[11px] text-white/70">
+                  {isExportingVideo
+                    ? 'Encoding smooth 30fps slides'
+                    : 'Save animated video to your phone or laptop'}
+                </span>
+              </span>
+            </span>
+
+            <span className="font-mono-meta shrink-0 rounded-full bg-amber-200/20 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-amber-200 uppercase">
+              {timeline.totalDuration.toFixed(1)}s · {dims.label} REEL
+            </span>
           </button>
 
           {isExportingVideo && (
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#ece6e0]">
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#ece6e0]">
               <div
                 className="h-full bg-[#181615] transition-all duration-150"
                 style={{ width: `${Math.round(exportProgress * 100)}%` }}
@@ -591,7 +698,9 @@ export function ReelStudio({
                               <img
                                 src={slot.src}
                                 alt={slot.label}
-                                className="h-full w-full object-cover"
+                                className={`h-full w-full object-cover ${getFilterCssClass(
+                                  slot.filterId
+                                )}`}
                               />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center bg-[#ece6e0] text-[9px] font-semibold text-[#7c756f]">

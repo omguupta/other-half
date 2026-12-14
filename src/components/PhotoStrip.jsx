@@ -21,7 +21,9 @@ export function PhotoStrip({
   leftCaptions,
   rightCaptions,
   selectedCaptionTarget,
+  selectedFilterTarget,
   onSelectCaptionTarget,
+  onSelectPhotoSlot,
   globalFilter,
   poseCount = 4,
   layoutId,
@@ -106,7 +108,7 @@ export function PhotoStrip({
   const activeLayout = isBoothMode
     ? getDefaultLayoutForCount(poseCount)
     : layoutId || getDefaultLayoutForCount(poseCount);
-  const effectiveFrameRatio = isBoothMode ? '4:5' : frameRatio;
+  const effectiveFrameRatio = frameRatio || '4:5';
   const effectiveCollageRatio = isBoothMode ? 'auto' : collageRatio;
 
   const frameMeta = getFrameRatioMeta(effectiveFrameRatio);
@@ -252,10 +254,10 @@ export function PhotoStrip({
     const captionPos = slotCaption?.position || 'below';
     const isMyColumn = activeRole === dataRole;
     const isSelected = isBoothMode && isMyColumn && activeSlot === index;
-    const isCaptionSelected =
+    const isCustomizeSelected =
       !isBoothMode &&
-      selectedCaptionTarget?.role === dataRole &&
-      selectedCaptionTarget?.index === index;
+      ((selectedCaptionTarget?.role === dataRole && selectedCaptionTarget?.index === index) ||
+        (selectedFilterTarget?.role === dataRole && selectedFilterTarget?.index === index));
     const isRetakingThis = isBoothMode && isMyColumn && retakingSlot === index;
 
     const slotRatioNum = hasFrameOverlay
@@ -296,8 +298,12 @@ export function PhotoStrip({
           onClick={() => {
             if (isBoothMode && isMyColumn && !isAutoRunning) {
               onSelectSlot?.(index);
-            } else if (!isBoothMode && onSelectCaptionTarget) {
-              onSelectCaptionTarget({ role: dataRole, index });
+            } else if (!isBoothMode) {
+              if (onSelectPhotoSlot) {
+                onSelectPhotoSlot({ role: dataRole, index });
+              } else {
+                onSelectCaptionTarget?.({ role: dataRole, index });
+              }
             }
           }}
           style={{ aspectRatio: aspectValue }}
@@ -307,8 +313,8 @@ export function PhotoStrip({
               : isDarkTheme
                 ? 'overflow-hidden rounded-sm bg-[#24201e]'
                 : 'overflow-hidden rounded-sm bg-[#efeae4]'
-          } ${(isBoothMode && isMyColumn) || (!isBoothMode && onSelectCaptionTarget) ? 'cursor-pointer' : 'cursor-default'} ${
-            isSelected || isCaptionSelected
+          } ${(isBoothMode && isMyColumn) || (!isBoothMode && (onSelectPhotoSlot || onSelectCaptionTarget)) ? 'cursor-pointer' : 'cursor-default'} ${
+            isSelected || isCustomizeSelected
               ? 'ring-2 ring-[#181615] ring-offset-2 ring-offset-white'
               : ''
           }`}
@@ -352,7 +358,7 @@ export function PhotoStrip({
                   onSelectCaptionTarget({ role: dataRole, index });
                 }}
                 className={`absolute top-1.5 right-1.5 z-25 inline-flex h-6 w-6 items-center justify-center rounded-full shadow-xs transition ${
-                  captionText || isCaptionSelected
+                  captionText || isCustomizeSelected
                     ? 'bg-[#181615] text-white opacity-95'
                     : 'bg-white/90 text-[#181615] opacity-0 group-hover:opacity-100'
                 }`}
@@ -437,7 +443,7 @@ export function PhotoStrip({
                   onSelectCaptionTarget({ role: dataRole, index });
                 }}
                 className={`absolute top-1.5 right-1.5 z-25 inline-flex h-6 w-6 items-center justify-center rounded-full shadow-xs transition ${
-                  captionText || isCaptionSelected
+                  captionText || isCustomizeSelected
                     ? 'bg-[#181615] text-white opacity-95'
                     : 'bg-white/90 text-[#181615] opacity-0 group-hover:opacity-100'
                 }`}

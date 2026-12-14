@@ -11,12 +11,14 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { getFrameRatioMeta } from '../utils/imageProcessing';
 
 export function LiveVideoCall({
   videoRef,
   streamRef,
   remoteStream,
   remoteFallbackFrame,
+  frameRatio = '4:5',
   cameraStatus,
   cameraError,
   mirrorCamera,
@@ -89,6 +91,8 @@ export function LiveVideoCall({
   const hasAnyRemoteVideo = Boolean(remoteStream || remoteFallbackFrame);
   const myLabel = (city1 || 'YOU').trim() || 'YOU';
   const theirLabel = (city2 || 'THEM').trim() || 'THEM';
+  const frameMeta = getFrameRatioMeta(frameRatio);
+  const isTallFrame = frameMeta.ratio < 0.7;
 
   const statusBadge = (() => {
     if (isLiveConnected) {
@@ -185,7 +189,12 @@ export function LiveVideoCall({
       {/* Continuous Side-by-Side Two-Way Video Call Cards */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
         {/* LEFT VIDEO CARD: YOU */}
-        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#181615]/12 bg-[#181615] shadow-md sm:rounded-3xl">
+        <div
+          style={{ aspectRatio: frameMeta.cssValue }}
+          className={`relative mx-auto w-full overflow-hidden rounded-2xl border border-[#181615]/12 bg-[#181615] shadow-md transition-all duration-300 sm:rounded-3xl ${
+            isTallFrame ? 'max-h-[40dvh] sm:max-h-[420px]' : ''
+          }`}
+        >
           <video
             ref={attachLocalVideo}
             autoPlay
@@ -284,7 +293,12 @@ export function LiveVideoCall({
         </div>
 
         {/* RIGHT VIDEO CARD: THEM (Always mounted & stable — zero flicker) */}
-        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#181615]/12 bg-[#181615] shadow-md sm:rounded-3xl">
+        <div
+          style={{ aspectRatio: frameMeta.cssValue }}
+          className={`relative mx-auto w-full overflow-hidden rounded-2xl border border-[#181615]/12 bg-[#181615] shadow-md transition-all duration-300 sm:rounded-3xl ${
+            isTallFrame ? 'max-h-[40dvh] sm:max-h-[420px]' : ''
+          }`}
+        >
           <video
             ref={attachRemoteVideo}
             autoPlay

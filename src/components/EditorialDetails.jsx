@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Clapperboard,
   Disc3,
   Film,
   Frame,
@@ -17,8 +18,11 @@ import {
   FILM_FILTERS,
   FRAME_RATIOS,
   LAYOUTS_BY_COUNT,
+  getFilterCssClass,
+  getFilterShortLabel,
 } from '../utils/imageProcessing';
 import { FRAME_CATEGORIES, FRAME_THEMES } from '../utils/frameThemes';
+import { computeReelTimeline, resolveReelDimensions } from '../utils/reelGenerator';
 import { ReelStudio } from './ReelStudio';
 
 export const SONG_PRESETS = [
@@ -123,6 +127,7 @@ export function EditorialDetails({
   globalFilter,
   onApplyGlobalFilter,
   onChangeGlobalFilter,
+  onChangeSlotFilter,
   leftPhotos = [],
   rightPhotos = [],
   leftFilters = [],
@@ -132,9 +137,13 @@ export function EditorialDetails({
   onChangeSlotCaption,
   selectedCaptionTarget,
   onSelectCaptionTarget,
+  selectedFilterTarget,
+  onSelectFilterTarget,
   couplePairs = [],
   onChangeCouplePairs,
   onResetCouplePairs,
+  reelRatio = '4:5',
+  onChangeReelRatio,
   directionMode = 'random',
   onChangeDirectionMode,
   customPattern = 'UDRL',
@@ -142,10 +151,12 @@ export function EditorialDetails({
   dateLabel = '',
   onNotify,
   tabSwitchSignal = 0,
+  openTabSignal,
 }) {
   const frameTheme = frameThemeValue || frameThemeProp || 'none';
   const applyFilter = onApplyGlobalFilter || onChangeGlobalFilter;
-  const [activeTab, setActiveTab] = useState('filters');
+  const [activeTab, setActiveTab] = useState(() => openTabSignal?.tab || 'filters');
+  const [filterScope, setFilterScope] = useState('all'); // 'all' | 'individual'
   const [selectedCategory, setSelectedCategory] = useState(
     () => FRAME_CATEGORIES[0]?.id || 'minimalist'
   );
@@ -159,12 +170,32 @@ export function EditorialDetails({
     }
   }, [frameTheme]);
 
-  // Jump to Photo Captions tab whenever user taps a photo on the strip preview
+  // Jump to Photo Captions tab whenever user taps the caption icon on a photo
   useEffect(() => {
     if (tabSwitchSignal > 0) {
       setActiveTab('captions');
     }
   }, [tabSwitchSignal]);
+
+  // Honor explicit tab-focus signals (e.g., "Create Video Reel" from Screen 3)
+  useEffect(() => {
+    if (openTabSignal?.tab) {
+      setActiveTab(openTabSignal.tab);
+    }
+  }, [openTabSignal]);
+
+  // If user taps a photo on the strip while on Filters tab, switch to individual mode smoothly
+  useEffect(() => {
+    if (selectedFilterTarget && activeTab === 'filters' && selectedFilterTarget.fromStripTap) {
+      setFilterScope('individual');
+    }
+  }, [selectedFilterTarget, activeTab]);
+
+  const reelSummary = useMemo(() => {
+    const tl = computeReelTimeline(couplePairs);
+    const dims = resolveReelDimensions(reelRatio, frameRatio, couplePairs);
+    return { totalDuration: tl.totalDuration, ratioLabel: dims.label };
+  }, [couplePairs, reelRatio, frameRatio]);
 
   const availableLayouts = LAYOUTS_BY_COUNT[poseCount] || LAYOUTS_BY_COUNT[4];
   const visibleThemes = FRAME_THEMES.filter((t) => t.category === selectedCategory);
@@ -192,8 +223,48 @@ export function EditorialDetails({
   const leftVisualRole = activeRole === 'right' ? 'right' : 'left';
   const rightVisualRole = activeRole === 'right' ? 'left' : 'right';
 
+  const filterTargetRole = selectedFilterTarget?.role || leftVisualRole;
+  const filterTargetIndex = Math.min(poseCount - 1, selectedFilterTarget?.index ?? 0);
+  const currentFilterForTarget =
+    filterTargetRole === 'left'
+      ? leftFilters?.[filterTargetIndex] || globalFilter || 'bw'
+      : rightFilters?.[filterTargetIndex] || globalFilter || 'bw';
+
   return (
     <div className="w-full space-y-3.5">
+      {/* Prominent Video Reel Studio Banner at Top of Screen 4 */}
+      <button
+        type="button"
+        onClick={() => setActiveTab('reel')}
+        className={`group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition active:scale-[0.98] sm:p-4 ${
+          activeTab === 'reel'
+            ? 'border-[#181615] bg-[#181615] text-white shadow-md'
+            : 'border-[#181615]/20 bg-gradient-to-r from-[#181615] to-[#2c2724] text-white shadow-sm hover:-translate-y-0.5 hover:shadow-md'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-300/20 text-amber-200">
+            <Clapperboard className="h-5 w-5" />
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black tracking-tight">Video Reel Studio</span>
+              <span className="rounded-full bg-amber-300/20 px-2 py-0.5 text-[9px] font-bold tracking-wider text-amber-200 uppercase">
+                {reelSummary.totalDuration.toFixed(1)}s · {reelSummary.ratioLabel}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-white/75">
+              {activeTab === 'reel'
+                ? 'Editing couple pairs, aspect ratio & animated slide transitions'
+                : 'Turn your couple pairs into an animated video reel →'}
+            </p>
+          </div>
+        </div>
+        <span className="font-mono-meta shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold uppercase">
+          {activeTab === 'reel' ? 'Open' : 'Create ✨'}
+        </span>
+      </button>
+
       {/* Clean Horizontal Pill Tabs (Mobile & Desktop friendly) */}
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
         {TABS.map((tab) => {
@@ -222,6 +293,9 @@ export function EditorialDetails({
         <div key="tab-reel" className="animate-stage-in">
           <ReelStudio
             poseCount={poseCount}
+            frameRatio={frameRatio}
+            reelRatio={reelRatio}
+            onChangeReelRatio={onChangeReelRatio}
             leftPhotos={leftPhotos}
             rightPhotos={rightPhotos}
             leftFilters={leftFilters}
@@ -250,24 +324,117 @@ export function EditorialDetails({
         </div>
       ) : (
         <div className="rounded-2xl border border-[#181615]/10 bg-white p-4 shadow-xs sm:p-5">
-          {/* TAB 1: FILM FILTERS */}
+          {/* TAB 1: FILM FILTERS (All Photos vs Per Photo Individual) */}
           {activeTab === 'filters' && (
-            <div key="tab-filters" className="animate-stage-in space-y-3">
-              <div>
-                <h3 className="text-sm font-bold text-[#181615]">Pick a Film Look</h3>
-                <p className="text-xs text-[#6c6560]">
-                  Tap any style to change how all photos on your strip look.
-                </p>
+            <div key="tab-filters" className="animate-stage-in space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-[#181615]">Pick a Film Look</h3>
+                  <p className="text-xs text-[#6c6560]">
+                    {filterScope === 'all'
+                      ? 'Apply one tone to every photo on your strip.'
+                      : 'Tap any photo below (or on the strip) to give it its own filter.'}
+                  </p>
+                </div>
+
+                <div className="inline-flex rounded-full bg-[#f4f0ec] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setFilterScope('all')}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      filterScope === 'all' ? 'bg-[#181615] text-white' : 'text-[#5c5651]'
+                    }`}
+                  >
+                    All Photos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterScope('individual')}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      filterScope === 'individual' ? 'bg-[#181615] text-white' : 'text-[#5c5651]'
+                    }`}
+                  >
+                    Per Photo (Individual)
+                  </button>
+                </div>
               </div>
+
+              {filterScope === 'individual' && (
+                <div className="rounded-xl border border-[#181615]/10 bg-[#faf8f6] p-3">
+                  <p className="mb-2 text-[11px] font-semibold text-[#4a4541]">
+                    Editing{' '}
+                    {filterTargetRole === leftVisualRole ? city1 || 'YOU' : city2 || 'THEM'} ·
+                    Pose {filterTargetIndex + 1}
+                  </p>
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                    {[leftVisualRole, rightVisualRole].map((roleKey) =>
+                      Array.from({ length: poseCount }, (_, idx) => {
+                        const photoSrc = roleKey === 'left' ? leftPhotos[idx] : rightPhotos[idx];
+                        const slotFilterId =
+                          roleKey === 'left'
+                            ? leftFilters?.[idx] || globalFilter || 'bw'
+                            : rightFilters?.[idx] || globalFilter || 'bw';
+                        const selected =
+                          filterTargetRole === roleKey && filterTargetIndex === idx;
+                        const sideLabel =
+                          roleKey === leftVisualRole ? city1 || 'YOU' : city2 || 'THEM';
+                        return (
+                          <button
+                            key={`filt-${roleKey}-${idx}`}
+                            type="button"
+                            onClick={() =>
+                              onSelectFilterTarget?.({ role: roleKey, index: idx })
+                            }
+                            className={`relative aspect-[4/5] cursor-pointer overflow-hidden rounded-xl border transition active:scale-95 ${
+                              selected
+                                ? 'border-[#181615] ring-2 ring-[#181615]'
+                                : 'border-[#181615]/12 opacity-85 hover:opacity-100'
+                            }`}
+                          >
+                            {photoSrc ? (
+                              <img
+                                src={photoSrc}
+                                alt={`${sideLabel} ${idx + 1}`}
+                                className={`h-full w-full object-cover ${getFilterCssClass(
+                                  slotFilterId
+                                )}`}
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center bg-[#ece6e0] text-[10px] font-semibold text-[#7c756f]">
+                                0{idx + 1}
+                              </div>
+                            )}
+                            <span className="font-mono-meta absolute top-1 left-1 rounded bg-black/70 px-1 py-0.5 text-[7px] font-bold text-white uppercase">
+                              {getFilterShortLabel(slotFilterId)}
+                            </span>
+                            <span className="absolute right-0 bottom-0 left-0 truncate bg-black/65 px-1 py-0.5 text-[8px] font-semibold text-white">
+                              {sideLabel.slice(0, 5)} {idx + 1}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {FILM_FILTERS.map((f) => {
-                  const active = globalFilter === f.id;
+                  const active =
+                    filterScope === 'all'
+                      ? globalFilter === f.id
+                      : currentFilterForTarget === f.id;
                   return (
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => applyFilter?.(f.id)}
+                      onClick={() => {
+                        if (filterScope === 'all') {
+                          applyFilter?.(f.id);
+                        } else {
+                          onChangeSlotFilter?.(filterTargetRole, filterTargetIndex, f.id);
+                        }
+                      }}
                       className={`flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition active:scale-95 ${
                         active
                           ? 'border-[#181615] bg-[#181615] text-white shadow-sm'
